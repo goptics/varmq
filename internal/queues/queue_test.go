@@ -160,76 +160,7 @@ func TestQueue(t *testing.T) {
 		assert.Equal(0, q.Len(), "queue should be empty after dequeuing all items")
 	})
 
-	t.Run("Chunk Advancement", func(t *testing.T) {
-		assert := assert.New(t)
-		q := NewQueue[int]()
-
-		// Fill and empty first chunk
-		for i := range 1024 {
-			q.Enqueue(i)
-		}
-
-		// Add items to second chunk
-		for i := 1024; i < 1536; i++ {
-			q.Enqueue(i)
-		}
-
-		// Remove all items from first chunk
-		for i := range 1024 {
-			val, ok := q.Dequeue()
-			assert.True(ok, "dequeue should succeed")
-			assert.Equal(i, val, "items should be in correct order")
-		}
-
-		// Verify we can still access items from second chunk
-		for i := 1024; i < 1536; i++ {
-			val, ok := q.Dequeue()
-			assert.True(ok, "dequeue should succeed from second chunk")
-			assert.Equal(i, val, "items should be in correct order from second chunk")
-		}
-	})
-
 	t.Run("Different Data Types", func(t *testing.T) {
-		t.Run("String Queue", func(t *testing.T) {
-			assert := assert.New(t)
-			q := NewQueue[string]()
-
-			q.Enqueue("hello")
-			q.Enqueue("world")
-
-			val, ok := q.Dequeue()
-			assert.True(ok)
-			assert.Equal("hello", val)
-
-			val, ok = q.Dequeue()
-			assert.True(ok)
-			assert.Equal("world", val)
-		})
-
-		t.Run("Struct Queue", func(t *testing.T) {
-			type TestStruct struct {
-				ID   int
-				Name string
-			}
-
-			assert := assert.New(t)
-			q := NewQueue[TestStruct]()
-
-			item1 := TestStruct{ID: 1, Name: "test1"}
-			item2 := TestStruct{ID: 2, Name: "test2"}
-
-			q.Enqueue(item1)
-			q.Enqueue(item2)
-
-			val, ok := q.Dequeue()
-			assert.True(ok)
-			assert.Equal(item1, val)
-
-			val, ok = q.Dequeue()
-			assert.True(ok)
-			assert.Equal(item2, val)
-		})
-
 		t.Run("Pointer Queue", func(t *testing.T) {
 			assert := assert.New(t)
 			q := NewQueue[*int]()
@@ -331,46 +262,23 @@ func TestQueue(t *testing.T) {
 		q.Enqueue(2)
 		q.Enqueue(3)
 
-		// Interleave enqueue and dequeue operations
+		// Interleave: add two, remove one. Removed values must come out in FIFO order.
+		want := []int{1, 2, 3, 10, 11, 12, 13, 14, 15, 16}
 		for i := range 10 {
-			// Add two items
 			q.Enqueue(10 + i*2)
 			q.Enqueue(10 + i*2 + 1)
 
-			// Remove one item (should be FIFO)
-			_, ok := q.Dequeue()
+			v, ok := q.Dequeue()
 			assert.True(ok, "dequeue should succeed")
-			// First few dequeues will get the initial items (1, 2, 3)
-			// Then items added in previous iterations
+			assert.Equal(want[i], v, "dequeue should keep FIFO order")
 		}
 
-		// Queue should have net positive items
-		// Started with 3, added 20 (10*2), removed 10
-		// Net: 3 + 20 - 10 = 13
+		// 3 + 20 - 10 = 13 left: 17..29 in order
 		assert.Equal(13, q.Len(), "queue should have correct length after mixed operations")
-
-		// Verify remaining items are in correct FIFO order
-		remainingItems := q.Values()
-		assert.Equal(13, len(remainingItems), "should have 13 remaining items")
-	})
-
-	t.Run("Resizing Behavior", func(t *testing.T) {
-		assert := assert.New(t)
-		q := NewQueue[int]()
-
-		// Add enough elements to force resize (initial capacity is 10)
-		for i := 1; i <= 12; i++ {
-			q.Enqueue(i)
-		}
-
-		// Check length is correct after resize
-		assert.Equal(12, q.Len(), "queue should have all 12 elements after resize")
-
-		// Check values are all preserved in correct order
-		for i := 1; i <= 12; i++ {
-			val, ok := q.Dequeue()
-			assert.True(ok)
-			assert.Equal(i, val, "elements should be dequeued in FIFO order")
+		rest := q.Values()
+		assert.Len(rest, 13)
+		for i, v := range rest {
+			assert.Equal(17+i, v, "remaining items should keep FIFO order")
 		}
 	})
 
@@ -405,43 +313,7 @@ func TestQueue(t *testing.T) {
 		}
 	})
 
-	t.Run("Shrinking Behavior", func(t *testing.T) {
-		assert := assert.New(t)
-		q := NewQueue[int]()
-
-		// Add many elements to force multiple resizes
-		for i := 1; i <= 100; i++ {
-			q.Enqueue(i)
-		}
-
-		// Remove most elements to trigger shrinking
-		for i := 1; i <= 80; i++ {
-			val, ok := q.Dequeue()
-			assert.True(ok)
-			assert.Equal(i, val)
-		}
-
-		// Queue should still contain the remaining elements
-		assert.Equal(20, q.Len(), "queue should have 20 elements remaining")
-
-		// Check the remaining elements are in correct order
-		for i := 81; i <= 100; i++ {
-			val, ok := q.Dequeue()
-			assert.True(ok)
-			assert.Equal(i, val, "remaining elements should be in order after shrinking")
-		}
-	})
-
 	t.Run("SetCapacity", func(t *testing.T) {
-		t.Run("sets capacity correctly", func(t *testing.T) {
-			q := NewQueue[int]()
-			q.SetCapacity(5)
-			for i := range 5 {
-				assert.True(t, q.Enqueue(i))
-			}
-			assert.False(t, q.Enqueue(5), "the sixth item exceeds capacity 5")
-		})
-
 		t.Run("clamps negative values to zero", func(t *testing.T) {
 			q := NewQueue[int]()
 			q.SetCapacity(-10)

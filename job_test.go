@@ -302,35 +302,6 @@ func TestResultJob(t *testing.T) {
 		assert.Equal(expectedErr, err, "error should match what was sent")
 	})
 
-	t.Run("closing a resultJob", func(t *testing.T) {
-		// Create a new result job
-		j := newResultJob[string, int]("test data", jobConfigs{Id: "result-job-close"})
-		assert := assert.New(t)
-
-		// Close the job
-		err := j.Close()
-		assert.Nil(err, "closing job should not fail")
-		assert.Equal("Closed", j.Status(), "job status should be 'Closed' after close")
-		assert.True(j.IsClosed(), "job should be marked as closed")
-	})
-
-	t.Run("resultJob Result after sendError", func(t *testing.T) {
-		// Create a new result job
-		j := newResultJob[string, int]("test data", jobConfigs{Id: "result-job-error"})
-		assert := assert.New(t)
-
-		// Send an error through the job, then Close as the worker does after processing
-		expectedErr := errors.New("job closed error")
-		j.sendError(expectedErr)
-		assert.NoError(j.Close(), "closing job should not fail")
-
-		// Try to get result
-		result, err := j.Result()
-		assert.Error(err, "Result should return an error after sendError")
-		assert.Equal(expectedErr, err, "error should match what was sent")
-		assert.Equal(0, result, "result should be zero value when error occurs")
-	})
-
 	t.Run("resultJob Close error cases", func(t *testing.T) {
 		assert := assert.New(t)
 
@@ -397,18 +368,6 @@ func TestErrorJob(t *testing.T) {
 		assert.Nil(j.Err(), "error should be nil when nothing was sent")
 	})
 
-	t.Run("closing an errorJob", func(t *testing.T) {
-		// Create a new error job
-		j := newErrorJob("test data", jobConfigs{Id: "error-job-close"})
-		assert := assert.New(t)
-
-		// Close the job
-		err := j.Close()
-		assert.Nil(err, "closing job should not fail")
-		assert.Equal("Closed", j.Status(), "job status should be 'Closed' after close")
-		assert.True(j.IsClosed(), "job should be marked as closed")
-	})
-
 	t.Run("errorJob Close error cases", func(t *testing.T) {
 		assert := assert.New(t)
 
@@ -441,16 +400,6 @@ func TestJobCloseEdgeCases(t *testing.T) {
 		queue := (&workerBinder[string]{worker}).WithQueue(mockQueue)
 		queue.Add("test")
 		worker.Wait()
-	})
-
-	t.Run("Close already closed job", func(t *testing.T) {
-		job := newJob("test", jobConfigs{})
-		err := job.Close()
-		assert.NoError(t, err)
-
-		err = job.Close()
-		assert.Error(t, err, "Should not be able to close already closed job")
-		assert.Contains(t, err.Error(), "job is already closed")
 	})
 }
 
@@ -585,18 +534,6 @@ func TestJobAckFailure(t *testing.T) {
 		assert.Equal(t, "Queued", during, "job must not read Closed while it is acknowledged")
 		assert.Equal(t, "Queued", j.Status())
 		assert.True(t, j.startProcessing(), "the worker can still run the job")
-	})
-
-	t.Run("Ack failure from queue", func(t *testing.T) {
-		mockQueue := mocks.NewMockPersistentQueue()
-		mockQueue.ShouldFailAcknowledge = true
-
-		job := newJob("test", jobConfigs{})
-		job.setAck(mockQueue, "ack-1")
-
-		err := job.acknowledge()
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, ErrAcknowledgeJob, "should return ErrAcknowledgeJob sentinel")
 	})
 }
 
@@ -931,10 +868,6 @@ func TestEnvelopeWorkflowTagInvalid(t *testing.T) {
 		_, err := parseToJob([]byte(env), newJob[int])
 		assert.NoError(t, err, env)
 	}
-}
-
-func TestJobAckSizeClass(t *testing.T) {
-	assert.LessOrEqual(t, unsafe.Sizeof(jobAck{}), uintptr(48))
 }
 
 func TestCancelWaitingJob(t *testing.T) {

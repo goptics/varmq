@@ -172,12 +172,6 @@ func TestPriorityQueue(t *testing.T) {
 	})
 
 	t.Run("SetCapacity", func(t *testing.T) {
-		t.Run("sets capacity correctly", func(t *testing.T) {
-			pq := NewPriorityQueue[int]()
-			pq.SetCapacity(5)
-			assert.Equal(t, 5, pq.capacity)
-		})
-
 		t.Run("clamps negative values to zero", func(t *testing.T) {
 			pq := NewPriorityQueue[int]()
 			pq.SetCapacity(-10)

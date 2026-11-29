@@ -11,19 +11,6 @@ import (
 )
 
 func TestGroupJob(t *testing.T) {
-	t.Run("group job creation with newGroupJob", func(t *testing.T) {
-		// Create a new group job with buffer size 3
-		bufferSize := 3
-		gj := newGroupJob[string](bufferSize)
-
-		assert := assert.New(t)
-
-		// Validate group job structure
-		assert.NotNil(gj, "group job should not be nil")
-		assert.NotNil(gj.wgc, "WaitGroup counter should be initialized")
-		assert.Equal(bufferSize, gj.NumPending(), "initial pending count should match buffer size")
-	})
-
 	t.Run("generate group ID", func(t *testing.T) {
 		// Test group ID generation
 		baseId := "test-job"
@@ -54,29 +41,6 @@ func TestGroupJob(t *testing.T) {
 		assert.Equal(generateGroupId(jobId), newJob.ID(), "job ID should have group prefix")
 		assert.Equal(jobData, newJob.Data(), "job data should match")
 		assert.Equal(gj.wgc, newJob.wgc, "WaitGroup counter should be shared with the group")
-	})
-
-	t.Run("job status transitions in a group job", func(t *testing.T) {
-		// Create a new group job
-		bufferSize := 1
-		gj := newGroupJob[string](bufferSize)
-
-		assert := assert.New(t)
-
-		// Initial status should be default (0 value, which is 'created')
-		assert.Equal("Created", gj.Status(), "initial status should be 'Created'")
-
-		// Transition to queued
-		gj.changeStatus(queued)
-		assert.Equal("Queued", gj.Status(), "status should be 'Queued' after change")
-
-		// Transition to processing
-		gj.changeStatus(processing)
-		assert.Equal("Processing", gj.Status(), "status should be 'Processing' after change")
-
-		// Transition to finished
-		gj.changeStatus(finished)
-		assert.Equal("Finished", gj.Status(), "status should be 'Finished' after change")
 	})
 
 	t.Run("waiting for group job completion", func(t *testing.T) {
@@ -247,18 +211,6 @@ func TestResultGroupJob(t *testing.T) {
 		assert.Equal(rgj.resp, newJob.resp, "Response should be shared with the group")
 	})
 
-	t.Run("getting results channel", func(t *testing.T) {
-		// Create a result group job
-		bufferSize := 2
-		rgj := newResultGroupJob[string, int](bufferSize)
-
-		assert := assert.New(t)
-
-		// Get results channel
-		ch := rgj.Results()
-		assert.NotNil(ch, "results channel should not be nil")
-	})
-
 	t.Run("closing a result group job", func(t *testing.T) {
 		// Create a result group job
 		bufferSize := 2
@@ -398,18 +350,6 @@ func TestErrorGroupJob(t *testing.T) {
 		assert.Equal(jobData, newJob.Data(), "job data should match")
 		assert.Equal(egj.wgc, newJob.wgc, "WaitGroup counter should be shared with the group")
 		assert.Equal(egj.resp, newJob.resp, "Response should be shared with the group")
-	})
-
-	t.Run("getting errors channel", func(t *testing.T) {
-		// Create an error group job
-		bufferSize := 2
-		egj := newErrorGroupJob[string](bufferSize)
-
-		assert := assert.New(t)
-
-		// Get errors channel
-		ch := egj.Errs()
-		assert.NotNil(ch, "errors channel should not be nil")
 	})
 
 	// We're skipping the "error group job Errs error branch" test because

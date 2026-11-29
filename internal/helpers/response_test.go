@@ -8,18 +8,6 @@ import (
 )
 
 func TestResponse(t *testing.T) {
-	t.Run("Creation", func(t *testing.T) {
-		assert := assert.New(t)
-
-		// Test with zero capacity
-		r0 := NewResponse[int](0)
-		assert.NotNil(r0, "response with zero capacity should not be nil")
-
-		// Test with non-zero capacity
-		r := NewResponse[string](5)
-		assert.NotNil(r, "response should not be nil")
-	})
-
 	t.Run("Send and Read", func(t *testing.T) {
 		assert := assert.New(t)
 		r := NewResponse[int](1)

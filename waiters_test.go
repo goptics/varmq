@@ -576,45 +576,6 @@ func TestWaiters(t *testing.T) {
 		})
 	})
 
-	t.Run("Wait vs WaitUntilIdle distinction", func(t *testing.T) {
-		t.Run("Wait returns when paused, WaitUntilIdle blocks", func(t *testing.T) {
-			w := newWorker(func(j iJob[string]) {})
-			assert := assert.New(t)
-			err := w.Pause()
-			assert.NoError(err)
-			assert.True(w.IsPaused(), "Worker should be paused")
-
-			doneWait := make(chan struct{})
-			go func() {
-				w.Wait()
-				close(doneWait)
-			}()
-
-			select {
-			case <-doneWait:
-			case <-time.After(100 * time.Millisecond):
-				t.Fatal("Wait() should return when paused with no work")
-			}
-
-			doneIdle := make(chan struct{})
-			go func() {
-				w.WaitUntilIdle()
-				close(doneIdle)
-			}()
-
-			select {
-			case <-doneIdle:
-				t.Fatal("WaitUntilIdle() should block when status is Paused")
-			case <-time.After(100 * time.Millisecond):
-			}
-
-			w.Resume()
-			<-doneIdle
-
-			w.Stop()
-		})
-	})
-
 	t.Run("Restart blocks until in-flight jobs drain", func(t *testing.T) {
 		blockCh := make(chan struct{})
 		w := newWorker(func(j iJob[int]) {

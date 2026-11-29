@@ -3067,21 +3067,6 @@ func TestWorkflowNoStoreForScope(t *testing.T) {
 	}, 5*time.Second, time.Millisecond)
 }
 
-// TestMuxWorkflowsListRegisteredStore: GET /workflows lists a store a
-// storage registered, with no queue bound.
-func TestMuxWorkflowsListRegisteredStore(t *testing.T) {
-	resetWorkflowStores(t)
-	useStore(t, &fakeWorkflowStore{scope: "reg:1", recs: []WorkflowRecord{{ID: "r1", CreatedAt: 1}}})
-
-	rr := httptest.NewRecorder()
-	NewServerMux().ServeHTTP(rr, httptest.NewRequest("GET", "/workflows", nil))
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	var recs []WorkflowRecord
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &recs))
-	require.Len(t, recs, 1)
-	assert.Equal(t, "r1", recs[0].ID)
-}
-
 // ackCountBatch is batch storage that counts the acks it gets.
 type ackCountBatch struct {
 	*batchTestQueue

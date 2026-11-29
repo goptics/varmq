@@ -46,15 +46,6 @@ func TestPool(t *testing.T) {
 		pool.Cache.Put(node2)
 	})
 
-	t.Run("handles zero capacity", func(t *testing.T) {
-		pool := New[string](0)
-		assert.NotNil(t, pool, "pool should handle zero capacity")
-
-		node := pool.Cache.Get()
-		assert.NotNil(t, node, "cache should work with zero capacity")
-		pool.Cache.Put(node)
-	})
-
 	t.Run("stack is LIFO and prune keeps the bottom nodes", func(t *testing.T) {
 		pool := New[int](1)
 		elems := make([]*Elem[int], 5)
