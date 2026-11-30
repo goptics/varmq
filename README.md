@@ -28,8 +28,7 @@
     <a href="#usage">Usage</a> ·
     <a href="#how-it-works">How It Works</a> ·
     <a href="#delivery-guarantees">Guarantees</a> ·
-    <a href="#comparison-and-benchmarks">Comparison</a> ·
-    <a href="#contributing">Contributing</a>
+    <a href="#comparison-and-benchmarks">Comparison</a>
   </p>
 
   <p>
@@ -337,20 +336,6 @@ Every row, the groups VarMQ does not win, and micro-benchmarks: [Benchmarks](htt
 ## API Reference
 
 For the complete package documentation, types, and method signatures, browse the **[GoDoc](https://pkg.go.dev/github.com/goptics/varmq)**.
-
-## Contributing
-
-Issues and pull requests are welcome. To set up and run the checks locally:
-
-```bash
-make init  # install lefthook git hooks and tidy modules
-make test  # go test -race ./...
-make bench # micro-benchmarks
-```
-
-The Redis examples need a local Redis: `docker compose -f examples/compose.yml up -d`. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`, ...).
-
-This project has a [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you agree to its terms.
 
 ## License
 
