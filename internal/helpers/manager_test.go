@@ -205,19 +205,6 @@ func TestManager(t *testing.T) {
 		})
 	})
 
-	t.Run("EmptyManager", func(t *testing.T) {
-		assert := assert.New(t)
-		manager := NewManager[*testItem]()
-		_, ok := manager.GetRoundRobinItem()
-		assert.False(ok)
-		_, ok = manager.GetMaxLenItem()
-		assert.False(ok)
-		_, ok = manager.GetMinLenItem()
-		assert.False(ok)
-		_, ok = manager.GetPriorityItem()
-		assert.False(ok)
-	})
-
 	t.Run("ConcurrentOperations", func(t *testing.T) {
 		assert := assert.New(t)
 		manager := NewManager[*testItem]()

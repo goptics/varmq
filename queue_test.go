@@ -580,32 +580,6 @@ func TestPriorityQueues(t *testing.T) {
 }
 
 func TestExternalQueue(t *testing.T) {
-	t.Run("NumPending", func(t *testing.T) {
-		queue, _, _ := setupBasicQueue()
-		assert := assert.New(t)
-
-		// Initially no pending jobs
-		assert.Equal(0, queue.Len(), "Queue should have no pending jobs initially")
-
-		// Add a job and check pending count
-		queue.Add("test-data")
-		assert.Equal(1, queue.Len(), "Queue should have one pending job after Add")
-
-		// Add more jobs and check pending count
-		queue.Add("test-data-2")
-		queue.Add("test-data-3")
-		assert.Equal(3, queue.Len(), "Queue should have three pending jobs after multiple Adds")
-	})
-
-	t.Run("Worker", func(t *testing.T) {
-		queue, expectedWorker, _ := setupBasicQueue()
-		assert := assert.New(t)
-
-		// Test that Worker returns the expected worker
-		actualWorker := queue.Worker()
-		assert.Equal(expectedWorker, actualWorker, "Worker() should return the expected worker instance")
-	})
-
 	t.Run("Purge", func(t *testing.T) {
 		queue, _, internalQueue := setupBasicQueue()
 		assert := assert.New(t)

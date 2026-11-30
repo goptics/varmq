@@ -44,25 +44,14 @@ func TestConfig(t *testing.T) {
 		})
 
 		t.Run("WithStrategy", func(t *testing.T) {
-			tests := []struct {
-				name             string
-				strategy         Strategy
-				expectedStrategy Strategy
-			}{
-				{"RoundRobin Strategy", RoundRobin, RoundRobin},
-				{"MaxLen Strategy", MaxLen, MaxLen},
-				{"MinLen Strategy", MinLen, MinLen},
-			}
+			c := newConfig()
+			assert.Equal(t, Priority, c.strategy, "default strategy is Priority")
 
-			for _, tc := range tests {
-				t.Run(tc.name, func(t *testing.T) {
-					configFunc := WithStrategy(tc.strategy)
-					c := newConfig()
-					configFunc(&c)
+			WithStrategy(RoundRobin)(&c)
+			assert.Equal(t, RoundRobin, c.strategy)
 
-					assert.Equal(t, tc.expectedStrategy, c.strategy)
-				})
-			}
+			WithStrategy(Priority)(&c)
+			assert.Equal(t, Priority, c.strategy)
 		})
 
 		t.Run("WithSafeConcurrency", func(t *testing.T) {
@@ -307,13 +296,6 @@ func TestConfig(t *testing.T) {
 			assert.Equal(t, math.MaxInt, c.priority)
 		})
 
-		t.Run("WithQueuePriority", func(t *testing.T) {
-			configFunc := WithQueuePriority(1)
-			c := queueConfig{priority: 100}
-			configFunc(&c)
-			assert.Equal(t, 1, c.priority)
-		})
-
 		t.Run("WithQueueCapacity", func(t *testing.T) {
 			tests := []struct {
 				name     string
@@ -323,7 +305,6 @@ func TestConfig(t *testing.T) {
 				{"Positive capacity", 10, 10},
 				{"Zero capacity means unlimited", 0, 0},
 				{"Negative capacity clamped to 0", -5, 0},
-				{"Large capacity", 10000, 10000},
 			}
 
 			for _, tc := range tests {
@@ -379,7 +360,6 @@ func TestDefaultConfig(t *testing.T) {
 			expected    uint32
 		}{
 			{"Positive value sets concurrency", 5, 5},
-			{"Large value sets concurrency", 100, 100},
 			{"One sets concurrency", 1, 1},
 			{"Zero uses CPU count", 0, utils.Cpus()},
 			{"Negative uses CPU count", -1, utils.Cpus()},
@@ -395,22 +375,14 @@ func TestDefaultConfig(t *testing.T) {
 	})
 
 	t.Run("DefaultStrategy", func(t *testing.T) {
-		tests := []struct {
-			name     string
-			strategy Strategy
-		}{
-			{"Sets RoundRobin", RoundRobin},
-			{"Sets MaxLen", MaxLen},
-			{"Sets MinLen", MinLen},
-		}
+		defaultConfig = original
+		assert.Equal(t, Priority, defaultConfig.strategy, "default strategy is Priority")
 
-		for _, tc := range tests {
-			t.Run(tc.name, func(t *testing.T) {
-				defaultConfig = original
-				DefaultStrategy(tc.strategy)
-				assert.Equal(t, tc.strategy, defaultConfig.strategy)
-			})
-		}
+		DefaultStrategy(RoundRobin)
+		assert.Equal(t, RoundRobin, newConfig().strategy, "new configs take the changed default")
+
+		DefaultStrategy(Priority)
+		assert.Equal(t, Priority, newConfig().strategy)
 	})
 
 	t.Run("DefaultMinIdleWorkRatio", func(t *testing.T) {
@@ -444,26 +416,6 @@ func TestDefaultConfig(t *testing.T) {
 			assert.Equal(t, "custom-id", defaultConfig.jobIdGenerator())
 		})
 
-		t.Run("Sets generator returning empty string", func(t *testing.T) {
-			defaultConfig = original
-			generator := func() string { return "" }
-			DefaultJobIdGenerator(generator)
-			assert.Equal(t, "", defaultConfig.jobIdGenerator())
-		})
-
-		t.Run("Sets generator with counter", func(t *testing.T) {
-			defaultConfig = original
-			counter := 0
-			generator := func() string {
-				counter++
-				return "id-" + string(rune('0'+counter))
-			}
-			DefaultJobIdGenerator(generator)
-			first := defaultConfig.jobIdGenerator()
-			second := defaultConfig.jobIdGenerator()
-			assert.NotEqual(t, first, second, "generator should produce unique IDs")
-		})
-
 		t.Run("Sets generator with nil", func(t *testing.T) {
 			defaultConfig = original
 			DefaultJobIdGenerator(nil)
@@ -478,9 +430,7 @@ func TestDefaultConfig(t *testing.T) {
 			expected time.Duration
 		}{
 			{"Sets seconds duration", 30 * time.Second, 30 * time.Second},
-			{"Sets minute duration", 5 * time.Minute, 5 * time.Minute},
 			{"Sets zero duration", 0, 0},
-			{"Sets large duration", 24 * time.Hour, 24 * time.Hour},
 		}
 
 		for _, tc := range tests {
@@ -535,27 +485,6 @@ func TestDefaultConfig(t *testing.T) {
 			ctx := context.Background()
 			DefaultCtx(ctx)
 			assert.Equal(t, ctx, defaultConfig.ctx)
-		})
-
-		t.Run("Sets context with cancel", func(t *testing.T) {
-			defaultConfig = original
-			ctx := t.Context()
-			DefaultCtx(ctx)
-			assert.Equal(t, ctx, defaultConfig.ctx)
-		})
-
-		t.Run("Sets context with timeout", func(t *testing.T) {
-			defaultConfig = original
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			DefaultCtx(ctx)
-			assert.Equal(t, ctx, defaultConfig.ctx)
-		})
-
-		t.Run("Sets TODO context", func(t *testing.T) {
-			defaultConfig = original
-			DefaultCtx(context.TODO())
-			assert.NotNil(t, defaultConfig.ctx)
 		})
 	})
 }

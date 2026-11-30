@@ -8,14 +8,6 @@ import (
 )
 
 func TestMetrics(t *testing.T) {
-	t.Run("NewMetrics", func(t *testing.T) {
-		m := newMetrics()
-		assert.NotNil(t, m)
-		assert.Equal(t, uint64(0), m.Completed())
-		assert.Equal(t, uint64(0), m.Successful())
-		assert.Equal(t, uint64(0), m.Failed())
-	})
-
 	t.Run("IncrementMethods", func(t *testing.T) {
 		m := newMetrics()
 

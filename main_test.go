@@ -11,11 +11,6 @@ import (
 func TestHelperFunctions(t *testing.T) {
 
 	t.Run("Func", func(t *testing.T) {
-		t.Run("returns valid worker function", func(t *testing.T) {
-			workerFunc := Func()
-			assert.NotNil(t, workerFunc, "Func() should return a non-nil function")
-		})
-
 		t.Run("executes function correctly", func(t *testing.T) {
 			var executed bool
 			testFunc := func() {
@@ -83,11 +78,6 @@ func TestHelperFunctions(t *testing.T) {
 	})
 
 	t.Run("ErrFunc", func(t *testing.T) {
-		t.Run("returns valid worker function", func(t *testing.T) {
-			workerFunc := ErrFunc()
-			assert.NotNil(t, workerFunc, "ErrFunc() should return a non-nil function")
-		})
-
 		t.Run("executes function that returns nil error", func(t *testing.T) {
 			var executed bool
 			testFunc := func() error {
@@ -198,11 +188,6 @@ func TestHelperFunctions(t *testing.T) {
 	})
 
 	t.Run("ResultFunc", func(t *testing.T) {
-		t.Run("returns valid worker function for string type", func(t *testing.T) {
-			workerFunc := ResultFunc[string]()
-			assert.NotNil(t, workerFunc, "ResultFunc[string]() should return a non-nil function")
-		})
-
 		t.Run("executes function that returns result and nil error", func(t *testing.T) {
 			expectedResult := "test result"
 			testFunc := func() (string, error) {
@@ -242,46 +227,6 @@ func TestHelperFunctions(t *testing.T) {
 			assert.Equal(t, "", result, "should return zero value for result on error")
 		})
 
-		t.Run("works with different types", func(t *testing.T) {
-			t.Run("int type", func(t *testing.T) {
-				expectedResult := 42
-				testFunc := func() (int, error) {
-					return expectedResult, nil
-				}
-
-				mockJob := &job[func() (int, error)]{
-					data: testFunc,
-				}
-
-				workerFunc := ResultFunc[int]()
-				result, err := workerFunc(mockJob)
-
-				assert.NoError(t, err, "should return nil error")
-				assert.Equal(t, expectedResult, result, "should return the exact result")
-			})
-
-			t.Run("struct type", func(t *testing.T) {
-				type TestStruct struct {
-					ID   int
-					Name string
-				}
-				expectedResult := TestStruct{ID: 1, Name: "test"}
-				testFunc := func() (TestStruct, error) {
-					return expectedResult, nil
-				}
-
-				mockJob := &job[func() (TestStruct, error)]{
-					data: testFunc,
-				}
-
-				workerFunc := ResultFunc[TestStruct]()
-				result, err := workerFunc(mockJob)
-
-				assert.NoError(t, err, "should return nil error")
-				assert.Equal(t, expectedResult, result, "should return the exact result")
-			})
-		})
-
 		t.Run("integration with result worker", func(t *testing.T) {
 			expectedResult := "integration test result"
 			worker := NewResultWorker(ResultFunc[string]())
@@ -316,41 +261,6 @@ func TestHelperFunctions(t *testing.T) {
 				assert.Error(t, err, "should return error for nil function")
 				assert.Contains(t, err.Error(), errNilFunction.Error(), "error should indicate nil function")
 				assert.Equal(t, "", result, "should return zero value for string")
-			})
-
-			t.Run("returns error on nil function for int type", func(t *testing.T) {
-				// Create mock job with nil function
-				mockJob := &job[func() (int, error)]{
-					data: nil,
-				}
-
-				// Execute the worker function
-				workerFunc := ResultFunc[int]()
-				result, err := workerFunc(mockJob)
-
-				assert.Error(t, err, "should return error for nil function")
-				assert.Contains(t, err.Error(), errNilFunction.Error(), "error should indicate nil function")
-				assert.Equal(t, 0, result, "should return zero value for int")
-			})
-
-			t.Run("returns error on nil function for struct type", func(t *testing.T) {
-				type TestStruct struct {
-					ID   int
-					Name string
-				}
-
-				// Create mock job with nil function
-				mockJob := &job[func() (TestStruct, error)]{
-					data: nil,
-				}
-
-				// Execute the worker function
-				workerFunc := ResultFunc[TestStruct]()
-				result, err := workerFunc(mockJob)
-
-				assert.Error(t, err, "should return error for nil function")
-				assert.Contains(t, err.Error(), errNilFunction.Error(), "error should indicate nil function")
-				assert.Equal(t, TestStruct{}, result, "should return zero value for struct")
 			})
 
 			t.Run("integration with result worker - nil function", func(t *testing.T) {

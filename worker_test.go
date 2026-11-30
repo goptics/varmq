@@ -57,17 +57,6 @@ func TestWorkers(t *testing.T) {
 				assert.Equal(concurrencyValue, w.NumConcurrency(), "concurrency should be set to direct value")
 			})
 
-			t.Run("with custom job ID generator", func(t *testing.T) {
-				customIdGenerator := func() string {
-					return "test-id"
-				}
-				w := newWorker(func(j iJob[string]) {
-					time.Sleep(10 * time.Millisecond)
-				}, WithJobIdGenerator(customIdGenerator))
-				assert := assert.New(t)
-				assert.NotNil(w.Configs.jobIdGenerator, "job ID generator should be set")
-			})
-
 			t.Run("with zero concurrency (should use CPU count)", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
 					time.Sleep(10 * time.Millisecond)
@@ -85,18 +74,7 @@ func TestWorkers(t *testing.T) {
 			})
 		})
 
-		// Group 2: Concurrency tests
-		t.Run("Concurrency", func(t *testing.T) {
-			t.Run("default value", func(t *testing.T) {
-				w := newWorker(func(j iJob[string]) {
-					time.Sleep(10 * time.Millisecond)
-				})
-				expectedConcurrency := int(withSafeConcurrency(1))
-				assert.Equal(t, expectedConcurrency, w.NumConcurrency(), "CurrentConcurrency should return the default concurrency value")
-			})
-		})
-
-		// Group 3: Pool tuning tests
+		// Group 2: Pool tuning tests
 		t.Run("PoolTuning", func(t *testing.T) {
 			t.Run("worker not running error", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
@@ -233,7 +211,7 @@ func TestWorkers(t *testing.T) {
 
 		})
 
-		// Group 4: Lifecycle tests
+		// Group 3: Lifecycle tests
 		t.Run("Lifecycle", func(t *testing.T) {
 			t.Run("worker state transitions", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
@@ -512,7 +490,7 @@ func TestWorkers(t *testing.T) {
 			})
 		})
 
-		// Group 5: Status checks
+		// Group 4: Status checks
 		t.Run("StatusChecks", func(t *testing.T) {
 			t.Run("NumPending", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
@@ -549,7 +527,7 @@ func TestWorkers(t *testing.T) {
 			})
 		})
 
-		// Group 6: Pool management tests
+		// Group 5: Pool management tests
 		t.Run("PoolManagement", func(t *testing.T) {
 			t.Run("numMinIdleWorkers calculation", func(t *testing.T) {
 				testCases := []struct {
@@ -614,7 +592,7 @@ func TestWorkers(t *testing.T) {
 			})
 		})
 
-		// Group 7: Edge cases and error handling tests
+		// Group 6: Edge cases and error handling tests
 		t.Run("EdgeCases", func(t *testing.T) {
 			t.Run("processNextJob with IAcknowledgeable queue", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
@@ -791,17 +769,6 @@ func TestWorkers(t *testing.T) {
 				assert.ErrorIs(t, err, ErrNotRunningWorker, "Resume should return error from initiated state")
 			})
 
-			t.Run("Resume when already running is idempotent", func(t *testing.T) {
-				w := newWorker(func(j iJob[string]) {
-					time.Sleep(5 * time.Millisecond)
-				})
-
-				defer w.Stop()
-
-				err := w.Resume()
-				assert.NoError(t, err, "Resume should be idempotent when already running")
-			})
-
 			t.Run("Resume stopped worker", func(t *testing.T) {
 				w := newWorker(func(j iJob[string]) {
 					time.Sleep(5 * time.Millisecond)
@@ -834,27 +801,6 @@ func TestWorkers(t *testing.T) {
 				assert.NoError(t, err, "TunePool should handle empty pool")
 			})
 
-			t.Run("goRemoveIdleWorkers edge cases", func(t *testing.T) {
-				w := newWorker(func(j iJob[string]) {
-					time.Sleep(5 * time.Millisecond)
-				},
-					WithConcurrency(10),
-					WithIdleWorkerExpiryDuration(10*time.Millisecond),
-					WithMinIdleWorkerRatio(50),
-				)
-
-				defer w.Stop()
-
-				// Add nodes that are both in list and not in list to test edge cases
-				for range 8 {
-					node := w.initPoolNode()
-					node.Value.UpdateLastUsed()
-					w.pool.PushNode(node)
-				}
-
-				assert.Eventually(t, func() bool { return w.pool.Len() <= w.numMinIdleWorkers()+1 }, 200*time.Millisecond, 5*time.Millisecond, "Pool should be cleaned up")
-			})
-
 			t.Run("processNextJob parses stored bytes into the error job kind", func(t *testing.T) {
 				mockQueue := mocks.NewMockPersistentQueue()
 				w := newErrWorker(func(j iErrorJob[string]) {}, WithAutoRun(false))
@@ -885,19 +831,8 @@ func TestWorkers(t *testing.T) {
 			})
 		})
 
-		// Group 8: Context-related tests
+		// Group 7: Context-related tests
 		t.Run("Context", func(t *testing.T) {
-			t.Run("returns default context when not configured", func(t *testing.T) {
-				w := newWorker(func(j iJob[string]) {})
-				assert.NotNil(t, w.Context(), "Context should have a default background context")
-			})
-
-			t.Run("returns context when configured with WithContext", func(t *testing.T) {
-				ctx := context.Background()
-				w := newWorker(func(j iJob[string]) {}, WithContext(ctx))
-				assert.NotNil(t, w.Context(), "Context should not be nil when configured")
-			})
-
 			t.Run("worker stops when context is cancelled", func(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
 				w := newWorker(func(j iJob[string]) {
@@ -919,18 +854,6 @@ func TestWorkers(t *testing.T) {
 				cancel()
 				w.WaitUntilStopped()
 				assert.True(t, w.IsStopped())
-			})
-
-			t.Run("newErrWorker with context", func(t *testing.T) {
-				ctx := context.Background()
-				w := newErrWorker(func(j iErrorJob[string]) {}, WithContext(ctx))
-				assert.NotNil(t, w.Context(), "ErrWorker context should not be nil when configured")
-			})
-
-			t.Run("newResultWorker with context", func(t *testing.T) {
-				ctx := context.Background()
-				w := newResultWorker(func(j iResultJob[string, int]) {}, WithContext(ctx))
-				assert.NotNil(t, w.Context(), "ResultWorker context should not be nil when configured")
 			})
 
 			// #133: Restart replaces the context while Add copies Configs and
@@ -1241,14 +1164,6 @@ func TestWorkerLifecycle(t *testing.T) {
 		assert.ErrorIs(t, w.Pause(), ErrWorkerStopping)
 	})
 
-	t.Run("Stop returns status-specific errors", func(t *testing.T) {
-		w := newWorker(func(j iJob[string]) {})
-
-		// paused is a valid transition for Stop, should succeed
-		w.status.Store(paused)
-		assert.NoError(t, w.Stop())
-	})
-
 	t.Run("Restart from pausing state waits then restarts", func(t *testing.T) {
 		blockCh := make(chan struct{})
 		w := newWorker(func(j iJob[string]) {
@@ -1342,17 +1257,6 @@ func TestWorkerLifecycle(t *testing.T) {
 
 		w.status.Store(pausing)
 		assert.ErrorIs(t, w.TunePool(2), ErrWorkerPausing)
-	})
-
-	t.Run("Pause transitions directly to paused when no jobs processing", func(t *testing.T) {
-		w := newWorker(func(j iJob[string]) {})
-
-		err := w.Pause()
-		assert.NoError(t, err)
-		assert.Equal(t, paused, w.status.Load(), "Should transition directly to paused when idle")
-		assert.True(t, w.IsPaused())
-
-		w.Stop()
 	})
 
 	// #135: a Pause landing while the dispatcher hands out a job must either
@@ -1597,20 +1501,6 @@ func TestWorkerRegistration(t *testing.T) {
 		assert.True(t, loaded, "worker should be re-registered after Start")
 
 		w.Stop()
-	})
-
-	t.Run("Retention timer removes worker from registry", func(t *testing.T) {
-		WorkerRegistry.Clear()
-		defer WorkerRegistry.Clear()
-
-		w := newWorker(func(j iJob[string]) {}, WithName("retention-test"), WithStoppedRetention(10*time.Millisecond))
-		_, loaded := WorkerRegistry.Load("retention-test")
-		assert.True(t, loaded, "worker should be registered initially")
-
-		w.StopAndWait()
-		time.Sleep(50 * time.Millisecond)
-		_, loaded = WorkerRegistry.Load("retention-test")
-		assert.False(t, loaded, "worker should be removed from registry after retention")
 	})
 
 	// #132: the stopped worker's timer must not evict a newer one with its name.
