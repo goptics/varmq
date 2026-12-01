@@ -19,3 +19,8 @@ docs/.wrangler/
 .claude/
 .impeccable/
 PRODUCT.md
+
+# example binaries: `go build` in an example dir writes one (no extension)
+examples/*/*
+!examples/*/*.*
+!examples/*/*/
