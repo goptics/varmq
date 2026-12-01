@@ -51,23 +51,24 @@ func (w *worker[T, JobType]) Start() error {
 }
 
 func (w *worker[T, JobType]) Stop() error {
-	s := w.status.Load()
-
-	if s == stopped || s == stopping {
-		return nil
-	}
-
-	for _, from := range []status{running, idle, pausing, paused} {
-		if w.status.CompareAndSwap(from, stopping) {
-			w.mx.Lock()
-			w.cancel()
-			w.mx.Unlock()
-			w.lifecycleChanged()
+	for {
+		switch s := w.status.Load(); s {
+		case stopped, stopping:
 			return nil
+		case running, idle, pausing, paused:
+			if w.status.CompareAndSwap(s, stopping) {
+				w.mx.Lock()
+				w.cancel()
+				w.mx.Unlock()
+				w.lifecycleChanged()
+				return nil
+			}
+			// Lost the CAS: a dispatch or a finish flipped Idle and Running
+			// in between. Read it again, or Stop fails on a busy worker.
+		default:
+			return w.getStatusError()
 		}
 	}
-
-	return w.getStatusError()
 }
 
 func (w *worker[T, JobType]) Pause() error {

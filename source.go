@@ -372,10 +372,12 @@ func (s *batchAckSource[T, JobType]) armResync() {
 // active, the hint is dry and this is the worker's only source, and pokes
 // when items wait. Otherwise it stops; the next time the hint reads 0 arms it
 // again. It clears resyncing first, so an arm racing with the stop either
-// sees it cleared or is followed by the checks below.
+// sees it cleared or is followed by the checks below. A source subscribed
+// after the timer was armed (the bind's first pop can beat Subscribe) stops
+// too: wake-ups replace the resync.
 func (s *batchAckSource[T, JobType]) resync() {
 	s.resyncing.Store(false)
-	if !s.w.IsActive() || s.ready() > 0 || !s.sole() {
+	if s.subscribed.Load() || !s.w.IsActive() || s.ready() > 0 || !s.sole() {
 		return
 	}
 
