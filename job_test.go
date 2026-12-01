@@ -1817,6 +1817,8 @@ func TestEndedJobsCancelledRunAndGates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, JobRecord{ID: "r", State: JobCancelled, Payload: json.RawMessage("5"), FinishedAt: rec.FinishedAt,
 		Attempts: 1, Errors: []JobError{{Attempt: 1, At: rec.FinishedAt, Error: cancelReason}}}, rec)
+	// Processing drops once the batch ends, after Wait returns (QueueStats).
+	require.Eventually(t, func() bool { return stats(t, m).Counts.Processing == 0 }, time.Second, time.Millisecond)
 	assert.Equal(t, JobCounts{}, stats(t, m).Counts, "cancelled: neither completed nor failed")
 
 	unnamed := NewWorker(func(Job[int]) {})
