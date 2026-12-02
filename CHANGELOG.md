@@ -1,90 +1,57 @@
 # Changelog
 
-## [Unreleased]
+## [v1.11.0] (2026-12-02)
 
-Needs Go 1.27. Shared storage features (Reject, outcome, cancel, pause) need redisq v1.6.0+ or sqliteq v0.4.0+. Storage contract: module `github.com/goptics/varmq/contract` v0.10.0. Specs: `spec/redis-storage.md` 1.10.0, `spec/openapi.yaml` 1.6.0, `spec/hub.md` 1.0.0.
+Needs Go 1.27. Shared storage features (Reject, outcome, cancel, pause, workflows) need redisq v1.6.0+ or sqliteq v0.4.0+. Storage contract: module `github.com/goptics/varmq/contract` v0.10.0. Specs: `spec/redis-storage.md` 1.10.0, `spec/openapi.yaml` 1.6.0, `spec/hub.md` 1.0.0.
 
 ### ⚠️ Breaking Changes
 
 - **Go 1.27** (#179): `go` directive 1.27; `wf.Add` and `Task.Undo` are generic methods.
-- **`IAcknowledgeable` gains `Reject(ackID, reason string) bool`** (#173): failed or panicking job → `Reject` with error text, no longer `Acknowledge`. No retries: every failure final. Failed `Reject` → `ErrAcknowledgeJob`. Custom storage and mocks add it. Module path stays v1.
-- **`IQueue` and `IPriorityQueue` require `EnqueueOnce`** (#172): `Add` with job ID calls it directly. Storage that does not dedupe can call its `Enqueue`. `IDedupQueue`, `IDedupPriorityQueue` removed.
-- **Worker `Metrics().Submitted()` removed** (#176): `Metrics` keeps `Completed`, `Successful`, `Failed`. Submitted count lives on queue: `GET /queues` `totals.submitted`. `GET /workers/{name}` drops `metrics.submitted` (`openapi.yaml` 1.1.0). `examples/prometheus` drops `submitted_total`.
-- **`WithQueue` / `WithPriorityQueue` detect shared storage** (#179): storage with `IAcknowledgeable` binds durable (JSON jobs, storage acks); `Add` returns remote job handle. Custom in-memory storage with `Acknowledge` changes path.
-  - IDs from `WithJobIdGenerator` no longer dedupe there; only `WithJobId` / `Item.ID` do.
-  - Error and result workers bind shared storage this way.
-- **Interface additions** (#177, #179; break only own implementations, e.g. mocks):
-  - Queue handles: `Pause`, `Resume`, `IsPaused` (#177); `WorkflowItem(data) (WorkflowItem, error)` (#179).
-  - `Awaitable` and `Worker`: `WaitContext(ctx) error` (#179).
-  - `EnqueuedJob`: `Cancel() error`; `Job[T]`: `Context() context.Context` (#179).
-- **Behaviour changes** (#176, #179):
-  - In-memory queue pending payloads now served over REST (`GET /queues/{id}/jobs`), as redisq's were: protect `Handler` (#176).
-  - In-memory priority queue `Values()` returns hand-out order (#176).
-  - `Purge` or `Close` on shared-storage handle detaches its live job handles: `ErrDetached` (#179).
-- **Deprecated binders and handles removed** (#187): `WithPersistentQueue`, `WithPersistentPriorityQueue`, `WithDistributedQueue`, `WithDistributedPriorityQueue`, `NewDistributedQueue[T]`, `NewDistributedPriorityQueue[T]` and their `PersistentQueue`, `PersistentPriorityQueue`, `DistributedQueue`, `DistributedPriorityQueue` handles. Use `WithQueue` / `WithPriorityQueue` and `NewQueue[T]` / `NewPriorityQueue[T]`.
+- **`IAcknowledgeable` gains `Reject(ackID, reason string) bool`** (#173): failed or panicking job → `Reject` with error text, not `Acknowledge`. Every failure final (no retries). Failed `Reject` → `ErrAcknowledgeJob`. Custom storage and mocks add it.
+- **`IQueue` and `IPriorityQueue` require `EnqueueOnce`** (#172): `Add` with job ID calls it. Storage that does not dedupe can call its `Enqueue`. `IDedupQueue`, `IDedupPriorityQueue` removed.
+- **One binder per kind** (#179, #187): `WithQueue` / `WithPriorityQueue` take any storage and detect durable (`IAcknowledgeable`) and distributed (`ISubscribable`).
+  - Removed: `WithPersistentQueue`, `WithPersistentPriorityQueue`, `WithDistributedQueue`, `WithDistributedPriorityQueue`, `NewDistributedQueue[T]`, `NewDistributedPriorityQueue[T]` and handles `PersistentQueue`, `PersistentPriorityQueue`, `DistributedQueue`, `DistributedPriorityQueue`. Use `WithQueue` / `WithPriorityQueue`, `NewQueue[T]` / `NewPriorityQueue[T]`.
+  - Custom in-memory storage with `Acknowledge` now binds durable (JSON jobs, storage acks). IDs from `WithJobIdGenerator` no longer dedupe there; only `WithJobId` / `Item.ID` do.
+- **Worker `Metrics().Submitted()` removed** (#176): submitted count lives on queue (`GET /queues` `totals.submitted`). `GET /workers/{name}` drops `metrics.submitted`; `examples/prometheus` drops `submitted_total`.
 - **`IExternalBaseQueue.NumPending` removed** (#187): use `Len()`.
-- **Workflow store is its own object, found by scope** (#187; contract v0.8.0, spec 1.8.0): `WorkflowAcknowledgeable` removed; `WorkflowStore` gains `FinishTask(queueID, ackID, TaskEnd)`. Queue implements only `Scoped` + `QueueInspector`. Storage registers its store: `contract.RegisterWorkflowStore` (`UnregisterWorkflowStore`, `LookupWorkflowStore`, `WorkflowStores`, `ErrScopeRegistered`). Adapters must update.
-- **Durable task with no registered store not run** (#187): worker reports `varmq: no workflow store for scope <scope>` on `Errs()` and handler, leaves job unacked for redelivery. `GET /workflows` lists registered stores, not bound queues'.
+- **Interface additions** (#177, #179; break own implementations and mocks only): queue handles `Pause`, `Resume`, `IsPaused`, `WorkflowItem`; `Awaitable` and `Worker` `WaitContext(ctx)`; `EnqueuedJob.Cancel()`; `Job[T].Context()`.
+- **Behaviour changes** (#176, #179): in-memory pending payloads now served over REST (`GET /queues/{id}/jobs`): protect `Handler`. In-memory priority queue `Values()` returns hand-out order. `Purge` or `Close` on a shared-storage handle detaches its job handles (`ErrDetached`).
 
 ### ⚡ Performance
 
-- In-memory queue `EnqueueOnce` spreads IDs over 64 locks, holds one only across append (#172). Adds with ID, 24 goroutines, one queue: 1.29 µs → 0.30 µs each (4 goroutines: 342 → 238 ns; 1 goroutine: 165 → 176 ns).
+- In-memory queue `EnqueueOnce` spreads IDs over 64 locks (#172). Adds with ID, 24 goroutines, one queue: 1.29 → 0.30 µs each.
 
 ### ✨ New Features
 
-- **Hub connection** (#192, spec `hub.md` 1.0.0): `varmq.ConnectHub(ctx, hubURL, token, opts...)` dials out to vartop, serves `Handler` routes over one NDJSON stream; no inbound port. Session secret per stream (in `hello`, sent as `X-Hub-Session` on every reply and beat, never in URL/log/error); no beat or reply outside a session, request before `hello` dropped; first beat at once after `hello`. `bye` before each redial (old session, 2 s) and on stop. Backoff with jitter (0.5 s → 30 s; `401`/`400` at cap, `409`/`503` normal), max 8 requests at once, 16 MiB reply cap. `InstanceID` must be UTF-8, no control bytes, 1–128 bytes. Options `WithHubReadOnly`, `WithHubNoPayloads`, `WithHubClient`, `WithHubHeartbeat`, `WithHubInsecure`, `WithHubErrHandler`. Refuses plain `http://` to non-loopback host and URL with userinfo; never follows redirect. Token proves instance only; TLS + URL prove hub; hub gets all `Handler` grants (payloads, results, worker/queue/job/workflow actions). No-payload mode keeps `errors[].error` and task `reason`. No job-path lock; same handlers as mounted `Handler`, so same job tracking as `NewServerMux`. Default client keeps idle connections 20 s (hub closes at 30 s). Zero new deps.
-- **Workflows** (#179; adr 0005, spec 1.5.0, openapi 1.3.0, contract v0.6.0): DAG of jobs over queues. Storage queues a task in same atomic step that ends its last dependency; no scheduler.
-  - `wf := varmq.NewWorkflow(store)`; `wf.Add(name, queue, data)` → `*Task` with `.After(...)`, `.Always()`, `.Undo(queue, data)` (saga, reverse order), `.Priority(p)`.
-  - `wf.Submit`, `Cancel`, `Status`, `Wait`, `WaitContext`. `varmq.OpenWorkflow(store, id)` gives handle in any process; its `Add`/`Submit` → `ErrWorkflowSubmitted`.
-  - `varmq.TaskOf(j)` in worker → `*TaskContext`: `Result(name, &v)`, `Failed(name)`.
-  - Options `WithWorkflowID`, `WithFailFast`, `WithUndoOnCancel`. In-memory store `varmq.NewWorkflowStore()` (`WithResultLimit`, `WithWorkflowRetention`).
-  - REST: `GET /workflows`, `GET /workflows/{id}`, `PATCH /workflows/{id}/actions/cancel` (`undo=false` only narrows).
-  - Contract: `WorkflowStore`, `WorkflowInspector`, `WorkflowKeyLister`, `WorkflowKey`, `WorkflowPlan`, `TaskEnd`, `WorkflowRecord`, `TaskRecord`, `Outcome`, `WorkflowState`; `WorkflowStore.Cancel(…, undo *bool)` (nil = workflow's own setting). Envelope gains `wf`, `task`, `undo`.
-  - Durable stores: `redisq.NewWorkflowStore` (redisq v1.6.0), `sqliteq.NewWorkflowStore` (sqliteq v0.4.0). Every consumer process creates the store and runs this VarMQ (spec 1.8.0, section 9).
-  - Counts (#191; contract v0.9.0, spec 1.9.0, openapi 1.6.0): `GET /workflow-counts` → per store `{store, shared, counts}` by state; in-memory stores summed in one entry. Optional `WorkflowCounter` (`WorkflowCounts(ctx)`); store without it, or whose count fails → entry with no `counts` (503 only if none counted and one failed). `store` = 12 hex of scope hash (opaque, not secret); optional `HostLocal` marker (file store) adds host name to hash.
-  - Task times (#191; contract v0.9.0, spec 1.9.0, openapi 1.6.0): `TaskRecord` gains `EnqueuedAt`, `StartedAt`, `FinishedAt` (Unix ms, storage clock; undo record same). Store stamps `StartedAt` when `Runnable` answers true. 0 = not reached or not kept.
-- **One binder per kind** (#179, contract v0.6.0): `WithQueue` takes any FIFO storage, `WithPriorityQueue` any priority storage: in-memory, redisq, sqliteq, custom. Persistent vs distributed detected (`IAcknowledgeable`, `ISubscribable`).
-  - Producers without worker: `varmq.NewQueue[T]`, `NewErrQueue[T]`, `NewResultQueue[T, R]`, each with `Priority` version → `ProducerQueue[T, J]` / `ProducerPriorityQueue[T, J]`.
-- **Remote job outcome** (#179; spec 1.6.0, contract v0.6.0): storage with optional `OutcomeWatcher` resolves durable job handle when job ends in any process.
-  - `Wait`, `Err` (`*RemoteError`, text only), `Result` (worker's R as JSON via optional `ResultAcknowledgeable`, max 64 KiB, else `ErrNoResult`), `AddAll` groups.
-  - `varmq.OpenJob(storage, id)`, `OpenErrJob`, `OpenResultJob[R]`: handle for job ID from any process.
-  - Job IDs opt-in, as in v1.10.0 (#200): only a durable job with an ID (`WithJobId`, `Item.ID`, `WithJobIdGenerator`) is watched and cancellable by ID. Without ID: handle ends at once with `ErrDetached`, `Cancel` → `ErrCancelUnsupported`; no outcome watch, no cancel tracking. sqliteq writes no outcome record for it; redisq publishes no outcome for it. redisq Job Records (under the ack ID for a job without ID) follow the queue's retention: failed kept, completed none by default, so a completed job is reported only by its message: a watch that starts after it, or a lost message, waits for good. Generated IDs on shared storage must be globally unique.
-  - Given ID on storage with `OutcomeSubscriber` (contract v0.10.0, redisq): subscribe before the push, read the record after it. Before, the watch started after the push, and an outcome published in between was lost when no record kept it (`Wait` hung).
-  - Storage without `OutcomeWatcher`: `ErrDetached`.
-- **Job cancel** (#179; spec 1.7.0, contract v0.6.0): `job.Cancel()` on every job handle.
-  - Not started → never runs (`ErrJobCancelled`). Running → `j.Context()` cancelled; job ends cancelled if it then errors or panics.
-  - Shared storage: reaches job in any process via optional `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable`; outcome `cancelled`, never retried. Without: `ErrCancelUnsupported`.
-  - `Job[T].Context()` built only when called: no cost for jobs that skip it.
-- **Job read and cancel over REST** (#182; openapi 1.4.0, contract v0.7.0):
-  - `GET /queues/{id}/jobs/{jobId}`: 501 when storage lacks optional `JobReader`.
-  - `PATCH /queues/{id}/jobs/{jobId}/actions/cancel`: 202 requested, 409 ended, 501 without `JobCanceller`.
-  - `Job` gains `result` (one-job read) and `result_size` (list). `?state=cancelled` lists cancelled jobs.
-  - `WithEndedJobs(n)` (QueueConfigFunc, 0..200, default 0): in-memory queue keeps last n ended jobs with ID for read and listing.
-  - Contract: `JobReader`, `ErrJobNotFound`, `JobRecord.Result`, `JobRecord.ResultSize`. `QueueInspector.Jobs` should accept `JobCancelled` (empty page valid); VarMQ answers empty page when storage rejects it.
-  - Shared-storage cancel reaches every consumer process: protect `Handler`.
-- **Worker queue IDs over REST** (#182, openapi 1.4.0): `GET /workers` and `GET /workers/{name}` gain `queue_ids`, the `GET /queues` IDs each worker consumes.
-- **Worker strategy and sources over REST** (#183, openapi 1.5.0): `GET /workers/{name}` gains `strategy` (`priority`, `round_robin`, `max_len`, `min_len`) and `sources` (`{queue_id, kind, priority}`, sorted by priority). No job-path cost.
-- **Durable queue pause** (#177; adr 0004, spec 1.3.0, openapi 1.2.0, contract v0.4.0): `q.Pause()` stops every worker in every process taking jobs from the queue until `q.Resume()`. Adds land, running jobs finish. Flag lives in storage: survives restart. `Worker.Pause` stays per worker.
-  - Storage opts in: optional `QueuePauser`, `PauseNotifier`. In-memory queues implement both; other storage → `ErrPauseUnsupported`.
-  - While paused, worker `NumPending`, `Wait`, `WaitUntilIdle` leave queue's jobs out; handle `Len` counts them.
-  - REST `PATCH /queues/{id}/actions/{pause|resume}`; `QueueStats` and `GET /queues` gain `paused`, `paused_at`.
-  - Redis queue pause needs this VarMQ in every consumer process.
-- **In-memory queues under `GET /queues`** (#176): Queue ID `memory:<InstanceID>:fifo:<n>` or `memory:<InstanceID>:prio:<n>`. Counts pending and processing; totals submitted, completed, failed. `GET /queues/{id}/jobs` pages pending jobs in hand-out order. Named workers only.
-- **Lifecycle reports at once** (#175; spec 1.2.0, contract v0.3.0): `contract.InstanceChanged` wakes reporters on worker start, stop, pause, resume, concurrency change, removal. Worker entries gain `completed`, `successful`, `failed`.
-- **Instance Records** (#174; spec 1.1.0, contract v0.2.0): `InstanceRecord`, `InstanceWorker`, optional `InstanceRegistry` (`ReportInstance`, `RemoveInstance`, `Instances`). Storage turns reports on (redisq `WithInstanceReports`). `contract.ReportInstances` reports every 1–60 s under `varmq.InstanceID` read at start (set it first); removes record on stop. `openapi.yaml` 1.0.1: clients accept unknown `JobState`.
-- **`/queues` REST routes** (#173, contract v0.1.0): `GET /queues` (counts per Job State, totals), `GET /queues/{id}/jobs?state=…&offset&limit` (payload, times, attempts, `errors[]` last 10). Storage opts in via optional `QueueInspector`. Types in zero-dependency module `github.com/goptics/varmq/contract`; VarMQ re-exports them as aliases.
-- **Specs** (#173): `spec/openapi.yaml` (REST API) and `spec/redis-storage.md` (Redis key layout, job envelope, Job Records, retention, scripts). Shared contract for varmq-ts, varmq-rs, redisq. Envelope carries `enqueued_at` (Unix ms).
+- **Workflows** (#179, #187, #191): DAG of jobs over queues. Storage queues a task in the same atomic step that ends its last dependency; no scheduler.
+  - `varmq.NewWorkflow(store)`; `wf.Add(name, queue, data)` → `*Task` with `.After(...)`, `.Always()`, `.Undo(queue, data)` (saga), `.Priority(p)`. `Submit`, `Cancel`, `Status`, `Wait`, `WaitContext`. `varmq.OpenWorkflow(store, id)` in any process. `varmq.TaskOf(j)` → `Result(name, &v)`, `Failed(name)`.
+  - Options `WithWorkflowID`, `WithFailFast`, `WithUndoOnCancel`. Stores: in-memory `varmq.NewWorkflowStore()` (`WithResultLimit`, `WithWorkflowRetention`), `redisq.NewWorkflowStore`, `sqliteq.NewWorkflowStore`, registered by scope (`contract.RegisterWorkflowStore`). Durable task with no registered store not run: error on `Errs()`, job left unacked.
+  - REST: `GET /workflows`, `GET /workflows/{id}`, `GET /workflow-counts`, `PATCH /workflows/{id}/actions/cancel`. Task records carry enqueue, start and finish times.
+- **Remote job outcome** (#179, #200, #201): durable job with ID (`WithJobId`, `Item.ID`, `WithJobIdGenerator`) resolves when it ends in any process: `Wait`, `Err` (`*RemoteError`), `Result` (JSON, max 64 KiB, else `ErrNoResult`). `varmq.OpenJob`, `OpenErrJob`, `OpenResultJob[R]` open a handle by ID. Job without ID: handle ends at once with `ErrDetached`, `Cancel` → `ErrCancelUnsupported`. Storage needs `OutcomeWatcher`; with `OutcomeSubscriber` (contract v0.10.0) the watch starts before the push. A watch that starts after its job completed, when storage keeps no completed record (redisq default), waits for good. Generated IDs on shared storage must be globally unique.
+- **Producer-only queues** (#179): `varmq.NewQueue[T]`, `NewErrQueue[T]`, `NewResultQueue[T, R]` and `Priority` versions bind storage without a worker → `ProducerQueue[T, J]` / `ProducerPriorityQueue[T, J]`.
+- **Job cancel** (#179, #182): `job.Cancel()` on every job handle. Not started → never runs (`ErrJobCancelled`); running → `j.Context()` cancelled. Shared storage reaches any process via `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable`; else `ErrCancelUnsupported`.
+- **Durable queue pause** (#177): `q.Pause()` stops every worker in every process taking jobs from the queue until `q.Resume()`. Flag lives in storage, survives restart. Storage opts in via `QueuePauser`, `PauseNotifier`; else `ErrPauseUnsupported`. `Worker.Pause` stays per worker.
+- **Hub connection** (#192): `varmq.ConnectHub(ctx, hubURL, token, opts...)` dials out to vartop and serves `Handler` routes over one stream; no inbound port. Options `WithHubReadOnly`, `WithHubNoPayloads`, `WithHubClient`, `WithHubHeartbeat`, `WithHubInsecure`, `WithHubErrHandler`. Refuses plain `http://` to a non-loopback host. Hub gets every `Handler` grant. Details: `spec/hub.md`.
+- **Queue REST routes** (#173, #176, #182, #183): `GET /queues`, `GET /queues/{id}/jobs?state=…`, `GET /queues/{id}/jobs/{jobId}`, `PATCH /queues/{id}/jobs/{jobId}/actions/cancel`, `PATCH /queues/{id}/actions/{pause|resume}`. Storage opts in via `QueueInspector`, `JobReader`. In-memory queues of named workers listed too; `WithEndedJobs(n)` keeps their last n ended jobs. `GET /workers` gains `queue_ids`; `GET /workers/{name}` gains `strategy`, `sources`.
+- **Instance reports** (#174, #175): `contract.ReportInstances` reports workers under `varmq.InstanceID` to storage with `InstanceRegistry` (redisq `WithInstanceReports`); lifecycle changes report at once. Worker entries gain `completed`, `successful`, `failed`.
+- **Contract module and specs** (#173): storage types in zero-dependency module `github.com/goptics/varmq/contract`, re-exported as aliases. `spec/openapi.yaml`, `spec/redis-storage.md` shared by varmq-ts, varmq-rs, redisq.
 
 ### 🐛 Bug Fixes
 
-- **Purge left jobs added during it open** (#130): `Purge` read the queue with `Values`, then purged it, so a job added in between was removed but never closed and its `Wait` never returned. In-memory queues now remove and return their items in one step, and `Purge` closes exactly those. Custom storage gets the same by implementing the new optional `IPurgeValuesQueue`.
-- **Stopped worker's retention timer removed a newer worker with the same name** (#132): the timer deleted the `WorkerRegistry` entry by name, so a worker that registered under that name after the stop vanished from the registry and the REST API. The timer now removes the entry only while it still points to the stopped worker.
-- **Data race in `AddAll` on result and error workers** (#134): every job of a group stored its result in one shared field as well as sending it, from as many goroutines as the worker runs. Nothing read that field outside tests, so it is gone; results still arrive on `Results()` and `Errs()`.
-- **Concurrency above `math.MaxUint32` froze the worker** (#131): the value wrapped around in the conversion to `uint32`, so `1<<32` became 0 and the worker never started another job. `WithConcurrency`, `DefaultConcurrency`, `TunePool` and `PATCH /workers/{name}/config/concurrency/{number}` now clamp it to `math.MaxUint32`.
-- **Wrong minimum idle-worker count at very high concurrency** (#142): `numMinIdleWorkers` multiplied concurrency by `WithMinIdleWorkerRatio` in `uint32`, which wraps once the product passes `math.MaxUint32` (concurrency `1<<30` at 50% gave 21474836, not 536870912). It now multiplies in `uint64`.
-- **Data race on `Restart`** (#133): `Restart` wrote the worker's configs while `Add` copied them, and replaced the context while `Context()` read it, without a lock. `Restart` no longer writes the configs, and the context is now loaded atomically, so `Context()` still takes no lock.
-- **A job could start after `Pause` returned with the worker Paused** (#135): the dispatcher moved the worker to Running before it counted the batch, so a `Pause` in between saw nothing running and went straight to Paused. The batch is now counted first, and given back to the dispatcher if a `Pause` or `Stop` got in.
-- **`AddAll` with no items never closed `Results()` or `Errs()`** (#155): the shared channel is closed by the member whose `Close` takes the group's count to zero, and an empty group has no members, so `for range` over it blocked forever and `Drain()` leaked its goroutine. An empty group now closes its channel when it is created.
+- **`Purge` left jobs added during it open** (#130): their `Wait` never returned. In-memory queues remove and return items in one step; custom storage gets same via optional `IPurgeValuesQueue`.
+- **Stopped worker's retention timer removed newer worker of same name** (#132) from `WorkerRegistry` and REST API.
+- **Data race in `AddAll` on result and error workers** (#134): shared result field removed.
+- **Concurrency above `math.MaxUint32` froze worker** (#131): now clamped.
+- **Wrong minimum idle-worker count at very high concurrency** (#142): computed in `uint64`.
+- **Data race on `Restart`** (#133) with `Add` and `Context()`.
+- **Job could start after `Pause` returned with worker Paused** (#135): batch now counted before status change.
+- **`AddAll` with no items never closed `Results()` or `Errs()`** (#155).
+- **Cancellation during `Start` lost** (#202): `Start` published Idle after the event loop began, overwriting a Stopping set in between. Idle now published first.
+- **`Stop` on busy worker returned `ErrRunningWorker`** (#207): lost CAS to Idle/Running flip; now re-reads and retries.
+
+### 📚 Documentation
+
+- Docs site with runnable examples (#129); README trimmed to landing page (#198, #209); contributing guide moved to `CONTRIBUTING.md` (#204).
 
 ## [v1.10.0] (2026-10-25)
 
