@@ -1,40 +1,23 @@
 <div align="center">
-<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/text-logo-dark.svg">
-  
   <source media="(prefers-color-scheme: light)" srcset="./assets/text-logo.svg">
-  
   <img alt="VarMQ" width="400px" src="./assets/text-logo.svg">
 </picture>
+
+<p>A typed worker pool and job queue for Go.</p>
+
+<p>
+  <a href="https://varmq.goptics.org/"><img src="https://img.shields.io/badge/docs-varmq.goptics.org-blue?style=flat-square" alt="Docs"></a>
+  <a href="https://pkg.go.dev/github.com/goptics/varmq"><img src="https://img.shields.io/badge/go-reference-00ADD8?style=flat-square&logo=go" alt="Go Reference"></a>
+  <a href="https://github.com/goptics/varmq/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/goptics/varmq/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+  <a href="https://codecov.io/gh/goptics/varmq"><img src="https://img.shields.io/codecov/c/github/goptics/varmq?style=flat-square" alt="Codecov"></a>
+  <a href="https://github.com/avelino/awesome-go?tab=readme-ov-file#messaging"><img src="https://img.shields.io/badge/awesome-go-fc60a8?style=flat-square&logo=awesomelists&logoColor=white" alt="Mentioned in Awesome Go"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT"></a>
 </p>
-
-
-  <p>
-    <a href="https://varmq.goptics.org/"><img src="https://img.shields.io/badge/Docs-blue?logo=readthedocs&logoColor=white" alt="Docs" /></a>
-    <a href="https://github.com/avelino/awesome-go?tab=readme-ov-file#messaging"><img src="https://awesome.re/mentioned-badge-flat.svg" alt="Mentioned in Awesome Go" /></a>
-    <a href="https://pkg.go.dev/github.com/goptics/varmq"><img src="https://img.shields.io/badge/go-pkg-00ADD8.svg?logo=go" alt="Go Reference" /></a>
-    <a href="https://github.com/goptics/varmq/actions/workflows/ci.yml"><img src="https://github.com/goptics/varmq/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://codecov.io/gh/goptics/varmq"><img src="https://codecov.io/gh/goptics/varmq/branch/main/graph/badge.svg" alt="Codecov" /></a>
-    <a href="https://varmq.goptics.org/bench-log"><img src="https://img.shields.io/badge/Bench_Logs-orange?logo=googledocs&logoColor=white" alt="Bench Logs" /></a>
-    <a href="https://golang.org/doc/devel/release.html"><img src="https://img.shields.io/badge/Go-1.27+-00ADD8?style=flat-square&logo=go" alt="Go Version" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License" /></a>
-  </p>
-
-  <p align="center">
-    <a href="https://varmq.goptics.org/">Docs</a> ·
-    <a href="#features">Features</a> ·
-    <a href="#quick-start">Quick Start</a> ·
-    <a href="#usage">Usage</a> ·
-    <a href="#how-it-works">How It Works</a> ·
-    <a href="#delivery-guarantees">Guarantees</a> ·
-    <a href="#comparison-and-benchmarks">Comparison</a>
-  </p>
-
-  <p>
-    A typed worker pool and job queue for Go. Each worker is a concurrent pool that pulls jobs from any mix of in-memory queues, priority queues, <a href="#shared-storage-redis-sqlite">shared storage</a> (Redis, SQLite) and <a href="#topic-fan-out">topics</a>.
-  </p>
 </div>
+
+Each worker is a concurrent pool that pulls jobs from any mix of in-memory queues, priority queues, [shared storage](#shared-storage-redis-sqlite) (Redis, SQLite) and [topics](#topic-fan-out).
 
 ## Features
 
@@ -57,6 +40,8 @@
 ```bash
 go get github.com/goptics/varmq
 ```
+
+Needs Go 1.27+.
 
 ```go
 package main
@@ -171,6 +156,7 @@ Publish once and every subscribed worker gets its own job. A late subscriber see
 ```go
 topic := varmq.NewTopic[int]()
 
+// email, stock: two workers
 email.WithTopic(topic)
 stock.WithTopic(topic)
 
@@ -209,7 +195,7 @@ Examples: [SQLite](./examples/sqlite-persistent), [Redis, one process](./example
 
 ### Workflows
 
-A DAG of jobs over queues, with typed results, `Always()` and saga `Undo`. Needs Go 1.27.
+A DAG of jobs over queues, with typed results, `Always()` and saga `Undo`.
 
 ```go
 wf := varmq.NewWorkflow(varmq.NewWorkflowStore(), varmq.WithWorkflowID("upload-1"))
@@ -336,7 +322,3 @@ Every row, the groups VarMQ does not win, and micro-benchmarks: [Benchmarks](htt
 ## API Reference
 
 For the complete package documentation, types, and method signatures, browse the **[GoDoc](https://pkg.go.dev/github.com/goptics/varmq)**.
-
-## License
-
-[MIT](LICENSE)
