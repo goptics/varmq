@@ -2,7 +2,7 @@
 
 VarMQ against other Go worker pools and Redis and SQLite job queues, from raw benchmark output, with the groups it does not win.
 
-This page compares VarMQ with other Go worker pools, Redis job queues and SQLite job queues. Every row on it is one line of the raw `go test -bench` output in [goptics/benchmarks](https://github.com/goptics/benchmarks). Every figure is read from those rows or averaged over them. The run is from 2026-12-02, with VarMQ unreleased: commit `fad1452a` (main), at commit [`2fe1202`](https://github.com/goptics/benchmarks/tree/2fe1202686b7a1cd68780f93f278c6709f42b761). The page holds all 1,652 rows of that run. Each result links to its line in the raw file.
+This page compares VarMQ with other Go worker pools, Redis job queues and SQLite job queues. Every row on it is one line of the raw `go test -bench` output in [goptics/benchmarks](https://github.com/goptics/benchmarks). Every figure is read from those rows or averaged over them. The run is from 2026-12-02, with VarMQ v1.11.0, at commit [`4c6dc74`](https://github.com/goptics/benchmarks/tree/4c6dc7484a9dd36566c8ca286c6ac426653b4ca9). The page holds all 1,652 rows of that run. Each result links to its line in the raw file.
 
 ## Explore the rows
 
@@ -19,7 +19,7 @@ Pick a dataset and narrow it with the select menus. Each lane is one subject's m
 - **Redis has one VarMQ subject.** `VarMQ` is VarMQ with redisq, with one and with four instances. Jobs have no ID, so no outcome watch runs.
 - **Latency is enqueue to handler.** One job at a time, 1,000 jobs, 10 workers, one instance. Lower is better.
 
-For the full method of each suite, read the READMEs in the benchmarks repository: [pool](https://github.com/goptics/benchmarks/blob/2fe1202686b7a1cd68780f93f278c6709f42b761/pool/README.md), [Redis](https://github.com/goptics/benchmarks/blob/2fe1202686b7a1cd68780f93f278c6709f42b761/redis/README.md) and [SQLite](https://github.com/goptics/benchmarks/blob/2fe1202686b7a1cd68780f93f278c6709f42b761/sqlite/README.md).
+For the full method of each suite, read the READMEs in the benchmarks repository: [pool](https://github.com/goptics/benchmarks/blob/4c6dc7484a9dd36566c8ca286c6ac426653b4ca9/pool/README.md), [Redis](https://github.com/goptics/benchmarks/blob/4c6dc7484a9dd36566c8ca286c6ac426653b4ca9/redis/README.md) and [SQLite](https://github.com/goptics/benchmarks/blob/4c6dc7484a9dd36566c8ca286c6ac426653b4ca9/sqlite/README.md).
 
 ## Where the data comes from
 
