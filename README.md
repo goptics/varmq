@@ -298,24 +298,24 @@ VarMQ is compared with [ants](https://github.com/panjf2000/ants), [pond v2](http
 
 ### Performance
 
-Run of 2026-10-25 on an i7-13700 (24 threads), Go 1.26, varmq v1.10.0. Every pool gets 50K workers and runs 15M tasks (sleep 10 ms, a short CPU loop, and a mix), sent by 1 to 1M producers. Time to run all tasks and memory per 1M tasks, **lower is better**; throughput, **higher is better**.
+Run of 2026-12-02 on an i7-13700 (24 threads), Go 1.27, varmq main (`fad1452a`). Every pool gets 50K workers and runs 15M tasks (sleep 10 ms, a short CPU loop, and a mix), sent by 1 to 1M producers. Time to run all tasks and memory per 1M tasks, **lower is better**; throughput, **higher is better**.
 
 | Pool             | 4 CPUs (s) | 8 CPUs (s) | 24 CPUs (s) | Throughput (M/s) | Memory (MB) |
 | ---------------- | ---------: | ---------: | ----------: | ---------------: | ----------: |
-| **VarMQ**        | **5.07** | **3.54** | **3.85** | **4.89**   | 115    |
-| BufferedPool⁵    | 5.43     | 5.41     | 8.49     | 2.73       | 23     |
-| errgroup         | 6.38     | 5.69     | 9.23     | 2.29       | 111    |
-| ants             | 6.74     | 6.51     | 8.00     | 2.22       | 15     |
-| gopool           | 7.13     | 7.48     | 11.00    | 1.92       | 52     |
-| GoroutinePool⁵   | 7.24     | 6.96     | 12.85    | 1.90       | **14** |
-| conc             | 8.45     | 8.61     | 17.38    | 1.56       | 15     |
-| workerpool       | 10.20    | 11.58    | 16.42    | 1.35       | 28     |
-| pond v2          | 20.67    | 22.23    | 42.38    | 0.60       | 318    |
+| **VarMQ**        | **6.03** | **3.90** | **3.73** | **4.68**   | 116    |
+| BufferedPool⁵    | 6.18     | 5.94     | 9.09     | 2.52       | 23     |
+| errgroup         | 7.14     | 6.23     | 8.30     | 2.20       | 111    |
+| ants             | 7.47     | 7.01     | 7.98     | 2.08       | 15     |
+| gopool           | 7.88     | 8.36     | 10.67    | 1.79       | 52     |
+| GoroutinePool⁵   | 8.52     | 7.98     | 11.58    | 1.73       | **14** |
+| conc             | 9.52     | 9.80     | 15.01    | 1.47       | 15     |
+| workerpool       | 10.93    | 11.80    | 14.62    | 1.33       | 29     |
+| pond v2          | 23.29    | 23.40    | 36.70    | 0.59       | 317    |
 
 <sub>⁵ Hand-rolled: fixed workers reading a channel, unbuffered (GoroutinePool) or with 1M slots (BufferedPool). VarMQ uses more memory because `Add` never blocks, so it holds every waiting task as a job.</sub>
 
-- **Redis**: VarMQ with redisq against Asynq, rmq, taskq and gocraft/work, 100 producers: up to 64K jobs/s and the lowest p50 latency (0.058 ms). gocraft/work leads with one instance and 10 workers, rmq with one producer. ↗️ [Live chart](https://benchmarks.goptics.org/?id=redis)
-- **SQLite**: VarMQ with sqliteq against River, goqite and backlite: 8.6K jobs/s mixed and 14.7K drain, against goqite's 3K. ↗️ [Live chart](https://benchmarks.goptics.org/?id=sqlite)
+- **Redis**: VarMQ with redisq against Asynq, rmq, taskq and gocraft/work, 100 producers: up to 140K jobs/s end to end and 666K jobs/s enqueue-only, 3.4x the next library. gocraft/work leads with one instance and 10 workers. With one producer rmq leads, and VarMQ is last on enqueue-only (19.6K jobs/s): one producer gets no push batching. Latency p50: taskq 0.065 ms, VarMQ 0.072 ms. ↗️ [Live chart](https://benchmarks.goptics.org/?id=redis)
+- **SQLite**: VarMQ with sqliteq against River, goqite and backlite: fastest in every scenario. 6.4K jobs/s mixed and 16.2K drain at a 1000-page WAL checkpoint (15.2K and 29.2K at 10000), against goqite's 2K and 3K. ↗️ [Live chart](https://benchmarks.goptics.org/?id=sqlite)
 
 Every row, the groups VarMQ does not win, and micro-benchmarks: [Benchmarks](https://varmq.goptics.org/reference/benchmarks/).
 
