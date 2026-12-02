@@ -27,7 +27,7 @@ Pick a dataset and narrow it with the select menus. Each lane is one subject's m
 - **MB means 10^6 bytes.** Memory is the `B/op` column divided by one million. The charts at [benchmarks.goptics.org](https://benchmarks.goptics.org) divide by 2^20 but still print MB. So their memory figures are {(100 * (1 - 1e6 / 2 ** 20)).toFixed(1)} % smaller.
 - **Pool memory covers the whole process.** It counts every allocation during a run of 1M tasks. VarMQ's `Add` never blocks, so waiting tasks sit in an unbounded queue and use memory.
 - **† marks a baseline.** `GoroutinePool` and `BufferedPool` are N goroutines that read one channel. They are not libraries. Switch them off with the Baselines control.
-- **Redis has two VarMQ subjects.** `VarMQ` runs with one instance. `VarMQDistributed` runs with one and with four. Where VarMQ does not run, the × column divides by `VarMQDistributed`. The charts leave `VarMQDistributed` out of the one-instance, enqueue and latency groups. This page keeps it, because it is in the raw file.
+- **Redis has one VarMQ subject.** `VarMQ` is VarMQ with redisq, with one and with four instances. Jobs have no ID, so no outcome watch runs.
 - **Latency is enqueue to handler.** One job at a time, 1,000 jobs, 10 workers, one instance. Lower is better.
 
 For the full method of each suite, read the READMEs in the benchmarks repository: <a href={`${repo}/blob/${data.source.commit}/pool/README.md`}>pool</a>, <a href={`${repo}/blob/${data.source.commit}/redis/README.md`}>Redis</a> and <a href={`${repo}/blob/${data.source.commit}/sqlite/README.md`}>SQLite</a>.
@@ -40,7 +40,7 @@ To update the snapshot, run `node scripts/bench-data.mjs --ref main --check-live
 
 ## Run it yourself
 
-Install Go 1.26 or later and [Task](https://taskfile.dev), then clone <a href={repo}>goptics/benchmarks</a>. The Redis suite needs Docker. The SQLite suite needs a C compiler.
+Install Go 1.27 or later and [Task](https://taskfile.dev), then clone <a href={repo}>goptics/benchmarks</a>. The Redis suite needs Docker. The SQLite suite needs a C compiler.
 
 ```bash
 # Quick check: one iteration of every benchmark

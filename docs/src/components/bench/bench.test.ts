@@ -33,7 +33,7 @@ const state = (view: string, f: Filters = {}, patch: Partial<State> = {}): State
 describe('data.json', () => {
 	it('has the row counts the benchmark READMEs state', () => {
 		const rows = Object.fromEntries(data.datasets.map((d) => [d.id, d.rowCount]));
-		assert.deepEqual(rows, { 'pool-24cpu': 495, 'pool-8cpu': 495, 'pool-4cpu': 495, redis: 150, sqlite: 32 });
+		assert.deepEqual(rows, { 'pool-24cpu': 495, 'pool-8cpu': 495, 'pool-4cpu': 495, redis: 135, sqlite: 32 });
 		for (const d of data.datasets) assert.equal(d.groups.reduce((n, g) => n + g.rows.length, 0), d.rowCount, d.id);
 	});
 
@@ -78,10 +78,10 @@ describe('winners', () => {
 		}
 	});
 
-	it('pool: VarMQ wins 39, 33 and 19 groups at 24, 8 and 4 CPUs', () => {
+	it('pool: VarMQ wins 39, 34 and 20 groups at 24, 8 and 4 CPUs', () => {
 		const n = (id: string) => laneSet(scopeOf(data, state(id)), currentMetric(state(id)), state(id)).wins.varmq;
-		assert.deepEqual([n('pool-24cpu'), n('pool-8cpu'), n('pool-4cpu')], [39, 33, 19]);
-		assert.equal(n('pool-all'), 91);
+		assert.deepEqual([n('pool-24cpu'), n('pool-8cpu'), n('pool-4cpu')], [39, 34, 20]);
+		assert.equal(n('pool-all'), 93);
 	});
 
 	it('memory: lower is better', () => {
@@ -93,20 +93,20 @@ describe('winners', () => {
 	});
 
 	it('count a tie for the best value as tied, not as a VarMQ lead', () => {
-		// SQLite DrainPrio at 10000 pages: VarMQ and Goqite both peak at 41.22 walMB, and VarMQ comes first in the file.
+		// SQLite Mixed1Q and Drain1Q at 10000 pages: VarMQ and Goqite both peak at 41.22 walMB, and VarMQ comes first in the file.
 		const s = state('sqlite', {}, { metric: 'wal' });
 		const cells = scopeOf(data, s);
 		const m = currentMetric(s);
-		const tie = cells.find((c) => c.g.id === 'SQLite/DrainPrio/ckpt10000')!;
+		const tie = cells.find((c) => c.g.id === 'SQLite/Mixed1Q/ckpt10000')!;
 		assert.equal(outcomeOf(ranked(tie, m, s)), 'tie');
 		const ls = laneSet(cells, m, s);
-		assert.deepEqual(ls.wins, { varmq: 1, other: 6, tied: 1 });
+		assert.deepEqual(ls.wins, { varmq: 1, other: 5, tied: 2 });
 		assert.ok(!lossesOf(cells, m, s).some((l) => l.cell === tie), 'a tie is not a loss either');
 		assert.equal(ls.lanes.find((l) => l.subject === 'VarMQ')!.won, 1);
-		assert.equal(ls.lanes.find((l) => l.subject === 'Goqite')!.won, 6);
+		assert.equal(ls.lanes.find((l) => l.subject === 'Goqite')!.won, 3);
 		const out = renderAll(data, s);
-		assert.equal((out.map.match(/class="bcell is-tie"/g) ?? []).length, 1);
-		assert.match(out.losses, /VarMQ ties another subject for it in 1 group\./);
+		assert.equal((out.map.match(/class="bcell is-tie"/g) ?? []).length, 2);
+		assert.match(out.losses, /VarMQ ties another subject for it in 2 groups\./);
 	});
 
 	it('find no tie for the best throughput in the default view of each dataset', () => {
@@ -128,10 +128,10 @@ describe('lanes', () => {
 		);
 	});
 
-	it('use VarMQDistributed as the base where VarMQ does not run', () => {
+	it('use VarMQ as the base with four instances too', () => {
 		const s = state('redis', { test: 'durable', instances: '4' });
 		const ls = laneSet(scopeOf(data, s), currentMetric(s), s);
-		assert.equal(ls.base, 'VarMQDistributed');
+		assert.equal(ls.base, 'VarMQ');
 		assert.equal(ls.lanes.length, 5);
 	});
 
@@ -146,7 +146,8 @@ describe('lanes', () => {
 		const s = state('redis', { test: 'latency' });
 		assert.deepEqual(metricsFor('redis', s.f).map((m) => m.id), ['p50', 'p99', 'max']);
 		const ls = laneSet(scopeOf(data, s), currentMetric(s), s);
-		assert.equal(ls.lanes[0].subject, 'VarMQ');
+		assert.equal(ls.lanes[0].subject, 'Taskq');
+		ls.lanes.forEach((l, i) => i && assert.ok(ls.lanes[i - 1].value <= l.value, l.subject));
 	});
 });
 
