@@ -129,10 +129,20 @@ Closing a job with its handle's [`Close`](https://pkg.go.dev/github.com/goptics/
 - Only IDs you gave, with `WithJobId` or `Item.ID`. A generated ID is not checked, and two jobs with no ID are both stored.
 - `AddAll` applies the same rule per item. `AddAll` skips an item whose ID belongs to a job in the queue. It also skips a repeat within the same slice while the first copy is still in the queue. A running worker may already have taken that first copy. Items get a `g:` prefix, so an item with ID `a` and an `Add` with `WithJobId("a")` do not collide.
 - Every in-memory queue is checked: FIFO and priority queues, and their error and result variants.
-- A queue you bind with [`WithQueue`](https://pkg.go.dev/github.com/goptics/varmq#IWorkerBinder.WithQueue) or [`WithPriorityQueue`](https://pkg.go.dev/github.com/goptics/varmq#IWorkerBinder.WithPriorityQueue) is checked only if it implements [`IDedupQueue`](https://pkg.go.dev/github.com/goptics/varmq#IDedupQueue) or [`IDedupPriorityQueue`](https://pkg.go.dev/github.com/goptics/varmq#IDedupPriorityQueue). Without that, the queue stores the duplicate.
+- IDs that start with `wf:` are reserved for [workflow](https://varmq.goptics.org/guides/workflows/) tasks. A plain `Add` with such an ID returns `false`, on every queue, also when a generator made the ID.
+- A queue you bind with [`WithQueue`](https://pkg.go.dev/github.com/goptics/varmq#IWorkerBinder.WithQueue) or [`WithPriorityQueue`](https://pkg.go.dev/github.com/goptics/varmq#IWorkerBinder.WithPriorityQueue) is checked by its own [`EnqueueOnce`](https://pkg.go.dev/github.com/goptics/varmq#IQueue.EnqueueOnce). If that only calls `Enqueue`, the queue stores the duplicate.
 
-`Add` also returns `false` for a full queue and for a closed one, and it does not say which of the three it was. See [queues](https://varmq.goptics.org/guides/queues/).
+`Add` also returns `false` for a full queue and for a closed one, and it does not say which reason it was. See [queues](https://varmq.goptics.org/guides/queues/).
 
 ### Persistent and distributed queues
 
-Persistent and distributed queues do not work this way. Storage that implements `IDedupQueue` keeps an ID for a window that the storage itself sets. `Add` returns `true` for a repeat, but the storage keeps the job only once. IDs there must be unique across everything you add. Use something like a UUID, not a counter that restarts. The `IDedupQueue` documentation has the details.
+Shared storage, such as redisq or sqliteq, checks IDs differently.
+
+- **Only an ID you gave counts,** as on an in-memory queue. A generated ID is not checked.
+- **The storage keeps an ID for a window it sets,** not only while the job waits. So the ID can still count after the job has run.
+- **A repeat returns `true`.** `Add` returns `true`, but the storage keeps the job only once. So a retried `Add` after a lost reply is safe.
+- **IDs must be unique across everything you add.** Use something like a UUID, not a business key or a counter that restarts.
+
+Storage whose `EnqueueOnce` only calls `Enqueue` stores the repeat. The [`IQueue.EnqueueOnce`](https://pkg.go.dev/github.com/goptics/varmq#IQueue.EnqueueOnce) documentation has the details.
+
+Next: [Strategies](https://varmq.goptics.org/guides/strategies/).

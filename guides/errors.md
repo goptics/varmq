@@ -8,7 +8,7 @@ A failure in VarMQ appears in one of three places. A few values are returned dir
 - how to read the worker's error channel and set an error handler;
 - every exported `Err` value, with the call that returns it.
 
-[`Add`](https://pkg.go.dev/github.com/goptics/varmq#Queue.Add) has no error result. It returns a `bool`, and `false` means the queue did not take the job. See [queues](https://varmq.goptics.org/guides/queues/#capacity).
+[`Add`](https://pkg.go.dev/github.com/goptics/varmq#Queue.Add) has no error result. Its `bool` result is `false` when the queue did not take the job. See [queues](https://varmq.goptics.org/guides/queues/#capacity).
 
 ## Where a failure is reported
 
@@ -127,7 +127,7 @@ func main() {
 The handler runs once for each failure and prints `mailer`. Its lines come first, because the program waits for the worker to go idle before it reads the handles. Each handle then has its own outcome: `nil`, the returned error, and the panic as `panic recovered inside err-worker: boom`.
 
 - **The handler runs for every error,** including those the full `Errs()` channel dropped.
-- **It runs synchronously on the goroutine that reports the error,** and it must not block. For an error from a job, or from a failed acknowledgement, that is the goroutine that ran the job. A slow handler then delays that goroutine's next job. For an error from pulling a job off its storage, it is the worker's event loop. The event loop hands out every job, so a slow handler delays all of them.
+- **It runs synchronously on the goroutine that reports the error,** and it must not block. For an error from a job, or from a failed acknowledgement, that is the goroutine that ran the job. A slow handler then delays that goroutine's next job. For an error from pulling a job off its storage, it is the worker's event loop. The event loop gives out every job, so a slow handler delays all of them.
 - **Passing `nil` is ignored.** The worker keeps the handler it had.
 - **The default handler does nothing.** [`DefaultErrHandler`](https://pkg.go.dev/github.com/goptics/varmq#DefaultErrHandler) changes it for the workers you create after the call. [Configuration](https://varmq.goptics.org/guides/configuration/#the-default-functions) says how the defaults work.
 
@@ -179,6 +179,18 @@ The next two sections list every exported error, grouped by how you receive them
 | [`ErrSameConcurrency`](https://pkg.go.dev/github.com/goptics/varmq#ErrSameConcurrency) | `worker already has the same concurrency` | `TunePool` with the limit the worker already has. A value below 1 is turned into the CPU count first, and that is what is compared. |
 | [`ErrJobProcessing`](https://pkg.go.dev/github.com/goptics/varmq#ErrJobProcessing) | `job is processing, you can't close processing job` | [`Close`](https://pkg.go.dev/github.com/goptics/varmq#EnqueuedJob.Close) on a job handle while the job's function is running. |
 | [`ErrJobAlreadyClosed`](https://pkg.go.dev/github.com/goptics/varmq#ErrJobAlreadyClosed) | `job is already closed` | `Close` on a job that is already closed, which includes one that has run, since the worker closes those. |
+| [`ErrJobCancelled`](https://pkg.go.dev/github.com/goptics/varmq#ErrJobCancelled) | `varmq: job cancelled` | `Err()` or `Result()` of a job cancelled before it ran, or one cancelled while it ran that then returned an error or panicked. |
+| [`ErrCancelUnsupported`](https://pkg.go.dev/github.com/goptics/varmq#ErrCancelUnsupported) | `varmq: storage can't cancel jobs` | `Cancel` on a job whose storage has no `JobCanceller`. |
+| [`ErrDetached`](https://pkg.go.dev/github.com/goptics/varmq#ErrDetached) | `varmq: job outcome unknown to this handle` | `Err()` or `Result()` of a job on shared storage that does not report outcomes, whose handle you closed, or whose queue handle you purged or closed. The job may still run. See [jobs in other processes](https://varmq.goptics.org/concepts/jobs/#jobs-in-other-processes). |
+| [`ErrJobNotFound`](https://pkg.go.dev/github.com/goptics/varmq#ErrJobNotFound) | `varmq: job not found` | A storage's `Job` or `CancelJob` for an ID it holds no job under. |
+| [`ErrPauseUnsupported`](https://pkg.go.dev/github.com/goptics/varmq#ErrPauseUnsupported) | `varmq: storage does not support pause` | A queue's `Pause` or `Resume` when its storage has no `QueuePauser`. See [pausing a queue](https://varmq.goptics.org/guides/queues/#pausing-a-queue). |
+| [`ErrWorkflowExists`](https://pkg.go.dev/github.com/goptics/varmq#ErrWorkflowExists) | `varmq: workflow already exists` | `Submit` of a workflow whose ID the store holds with a different plan. The same plan again succeeds. |
+| [`ErrWorkflowNotFound`](https://pkg.go.dev/github.com/goptics/varmq#ErrWorkflowNotFound) | `varmq: workflow not found` | `Cancel`, `Status` or `Wait` on a workflow the store does not hold, or an invalid ID. |
+| [`ErrNoResult`](https://pkg.go.dev/github.com/goptics/varmq#ErrNoResult) | `varmq: task has no result` | `TaskContext.Result` for a name that is not a dependency, or a dependency with no result. `Result()` of a job on shared storage that kept no result. |
+| [`ErrDepFailed`](https://pkg.go.dev/github.com/goptics/varmq#ErrDepFailed) | `varmq: dependency failed` | `TaskContext.Result` for a dependency that failed or was cancelled. |
+| [`ErrResultTooLarge`](https://pkg.go.dev/github.com/goptics/varmq#ErrResultTooLarge) | `varmq: task result too large` | A task's result is bigger than the store's limit (`WithResultLimit`): the task fails. |
+| [`ErrWorkflowSubmitted`](https://pkg.go.dev/github.com/goptics/varmq#ErrWorkflowSubmitted) | `varmq: workflow already submitted` | `Submit` after an `Add` or `Task` method on a submitted workflow, or `Submit` on a handle from `OpenWorkflow`. |
+| [`ErrScopeMismatch`](https://pkg.go.dev/github.com/goptics/varmq#ErrScopeMismatch) | `varmq: queues are in different storage scopes` | `Submit` of a workflow with a task on shared storage that can't take workflow tasks, or on storage outside the workflow store's scope. |
 
 The first six rows are errors that come from the worker's states. [Lifecycle](https://varmq.goptics.org/concepts/lifecycle/#moving-between-states) lists, call by call, which states return which error. [Concurrency](https://varmq.goptics.org/guides/concurrency/#changing-the-limit-with-tunepool) covers `TunePool`, and [jobs](https://varmq.goptics.org/concepts/jobs/#closing-a-queued-job) covers closing a job.
 
@@ -188,11 +200,15 @@ These four are not returned from any call. The worker reports them when it pulls
 
 | Error | Message | Reported when |
 |---|---|---|
-| [`ErrFailedToDequeue`](https://pkg.go.dev/github.com/goptics/varmq#ErrFailedToDequeue) | `failed to dequeue job` | A bound queue's [`Dequeue`](https://pkg.go.dev/github.com/goptics/varmq#IBaseQueue.Dequeue) returned no job at the moment the worker pulled from it. The worker checks that a queue is not empty before it pulls, so the built-in queues rarely give it. |
-| [`ErrFailedToCastJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrFailedToCastJob) | `failed to cast job` | The storage returned something that is not a job of the worker's type. The built-in queues hold jobs, so this comes from custom, persistent or distributed storage. |
-| [`ErrParseJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrParseJob) | `failed to parse job`, followed by the decoder's message | A persistent or distributed queue returned bytes that do not decode as a job. The error wraps `ErrParseJob`, so match it with `errors.Is`. |
-| [`ErrAcknowledgeJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrAcknowledgeJob) | `queue failed to acknowledge job`, followed by the job and acknowledgement IDs | A persistent or distributed queue refused the acknowledgement when the worker closed a job it had taken from it. The error wraps `ErrAcknowledgeJob`. |
+| [`ErrFailedToDequeue`](https://pkg.go.dev/github.com/goptics/varmq#ErrFailedToDequeue) | `failed to dequeue job` | A bound queue's [`Dequeue`](https://pkg.go.dev/github.com/goptics/varmq#IBaseQueue.Dequeue) returned no job at the moment the worker pulled from it. The worker checks that a queue is not empty before it pulls. So the built-in queues rarely give it. |
+| [`ErrFailedToCastJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrFailedToCastJob) | `failed to cast job` | The storage returned something that is not a job of the worker's type. The built-in queues hold jobs, so this comes from custom or shared storage. |
+| [`ErrParseJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrParseJob) | `failed to parse job`, followed by the decoder's message | Shared storage returned bytes that do not decode as a job. The error wraps `ErrParseJob`, so match it with `errors.Is`. |
+| [`ErrAcknowledgeJob`](https://pkg.go.dev/github.com/goptics/varmq#ErrAcknowledgeJob) | `queue failed to acknowledge job`, followed by the job and acknowledgement IDs | Shared storage refused the acknowledgement when the worker closed a job it took from it. The error wraps `ErrAcknowledgeJob`. |
 
-Only persistent and distributed storage hands out bytes to decode or jobs to acknowledge. So `ErrParseJob` and `ErrAcknowledgeJob` do not come from the built-in in-memory queues. [Persistence](https://varmq.goptics.org/persistence/overview/) covers those queues.
+Only shared storage gives out bytes to decode or jobs to acknowledge. So `ErrParseJob` and `ErrAcknowledgeJob` do not come from the built-in in-memory queues. [Persistence](https://varmq.goptics.org/persistence/overview/) covers those queues.
+
+A failed job on shared storage reports a [`*RemoteError`](https://pkg.go.dev/github.com/goptics/varmq#RemoteError) from `Err()` or `Result()`. It is a type, not a variable. It holds only the error text, so `errors.Is` does not find your own error values in it. Use `errors.As` to get it.
 
 One more error has no variable. The helpers [`Func`](https://pkg.go.dev/github.com/goptics/varmq#Func), [`ErrFunc`](https://pkg.go.dev/github.com/goptics/varmq#ErrFunc) and [`ResultFunc`](https://pkg.go.dev/github.com/goptics/varmq#ResultFunc) handle a `nil` function with the error `provided function is nil`. `ErrFunc` and `ResultFunc` return it; `Func` panics with it, so the text arrives inside the panic message. It is not exported, so match it with `strings.Contains`. See [function helpers](https://varmq.goptics.org/guides/function-helpers/#details).
+
+Next: [Context](https://varmq.goptics.org/guides/context/).

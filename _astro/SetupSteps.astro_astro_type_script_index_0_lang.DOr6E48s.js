@@ -1,0 +1,1 @@
+import{l as e,n as t}from"./dom.CNvQcRot.js";document.querySelectorAll(`[data-ops-steps] [role="tablist"]`).forEach(t=>e(t)),document.querySelectorAll(`.ops-stores [role="tablist"]`).forEach(t=>{let n=t.parentElement.nextElementSibling;e(t,e=>n.querySelectorAll(`[data-store]`).forEach(t=>t.hidden=t.dataset.store!==e),{shared:n})}),t();

@@ -1,0 +1,44 @@
+# VarMQ
+
+> A typed worker pool and job queue for Go. Jobs live in memory, or in Redis or SQLite so they survive a restart.
+
+## Docs
+
+- [Adapters](https://varmq.goptics.org/persistence/adapters.md): The queue interfaces that a storage adapter implements, and what the worker calls on each one.
+- [Adding many jobs](https://varmq.goptics.org/guides/adding-many.md): Add a slice of jobs in one call with AddAll, then wait for the group and read its results or errors.
+- [Benchmarks](https://varmq.goptics.org/reference/benchmarks.md): VarMQ against other Go worker pools and Redis and SQLite job queues, from raw benchmark output, with the groups it does not win.
+- [Comparison](https://varmq.goptics.org/reference/comparison.md): A feature table of VarMQ against ants, pond, conc, workerpool, errgroup and gopool, checked against each package's source.
+- [Concurrency](https://varmq.goptics.org/guides/concurrency.md): Set how many jobs a worker runs at once, change the limit while it runs with TunePool, and tune how many idle goroutines its pool keeps.
+- [Configuration](https://varmq.goptics.org/guides/configuration.md): Every With and Default option in one table, with its default, what it does and the guide that covers it.
+- [Context](https://varmq.goptics.org/guides/context.md): Tie a worker to a context, and what cancelling it does to running and queued jobs.
+- [Dashboard (vartop)](https://varmq.goptics.org/operations/vartop.md): Watch and control every VarMQ process of a service from one dashboard, with vartop.
+- [Errors](https://varmq.goptics.org/guides/errors.md): Where the error of a failed job goes, how to handle it, and every error that VarMQ returns.
+- [Examples](https://varmq.goptics.org/reference/examples.md): Every example program: the ones that run in the Go Playground from these docs, and the larger ones in the repository.
+- [FAQ](https://varmq.goptics.org/reference/faq.md): Short answers to the first questions about VarMQ: retries, delays, delivery guarantees, storage, processes and where to ask.
+- [Function helpers](https://varmq.goptics.org/guides/function-helpers.md): Func, ErrFunc and ResultFunc let you add closures as jobs, instead of writing a worker function for your own data type.
+- [Glossary](https://varmq.goptics.org/reference/glossary.md): Short definitions of the terms the VarMQ docs use, each with a link to the page that covers it.
+- [Going to production](https://varmq.goptics.org/operations/production.md): A checklist before VarMQ runs in production: shutdown, failures, memory limits, job functions that are safe to run twice, the REST API and metrics.
+- [How it works](https://varmq.goptics.org/concepts/how-it-works.md): How a VarMQ worker runs jobs: the event loop, the goroutine pool, topic fan-out and batched dispatch, with interactive scenes.
+- [Installation](https://varmq.goptics.org/start/installation.md): Add VarMQ to a Go module.
+- [Job IDs](https://varmq.goptics.org/guides/job-ids.md): Give a job an ID with WithJobId, Item.ID or a generator, and use IDs to keep at most one job per ID in an in-memory queue.
+- [Jobs](https://varmq.goptics.org/concepts/jobs.md): What a job is, the handle Add returns, job IDs and statuses, and how to close, cancel or wait on a job.
+- [Metrics](https://varmq.goptics.org/guides/metrics.md): Read the three counters of a worker, and what each one counts.
+- [Patterns](https://varmq.goptics.org/guides/patterns.md): Retries with backoff, a dead-letter queue, delayed jobs, periodic jobs, rate limits and job timeouts, each built from VarMQ and the standard library.
+- [Persistence and distribution](https://varmq.goptics.org/persistence/overview.md): Queues in shared storage, when a job is acknowledged, and what VarMQ guarantees about delivery.
+- [Prometheus](https://varmq.goptics.org/operations/prometheus.md): Export the counters and gauges of a worker to Prometheus, with a program to run and queries to start with.
+- [Queues](https://varmq.goptics.org/guides/queues.md): FIFO and priority queues, capacity, what Add returns when a queue is full, Len, Purge and Close, and pausing a queue.
+- [Quick start](https://varmq.goptics.org/start/quick-start.md): Run your first VarMQ worker in the browser.
+- [REST API](https://varmq.goptics.org/operations/rest-api.md): Inspect and control workers, queues, jobs and workflows over HTTP.
+- [Redis](https://varmq.goptics.org/persistence/redis.md): Queues on Redis with redisq: setup, programs to run, and what happens to unacknowledged jobs.
+- [SQLite](https://varmq.goptics.org/persistence/sqlite.md): Queues in a SQLite file with sqliteq: setup, programs to run, and what happens to unacknowledged jobs.
+- [Strategies](https://varmq.goptics.org/guides/strategies.md): How a worker with several queues picks the next job: the Priority, RoundRobin, MaxLen and MinLen strategies.
+- [Testing](https://varmq.goptics.org/guides/testing.md): Test a worker function and the code around it: results, waiting with a time limit, a full queue, and the race detector.
+- [Topics](https://varmq.goptics.org/guides/topics.md): Publish once, and every subscribed worker gets its own job. Topics are in-memory only.
+- [Troubleshooting](https://varmq.goptics.org/operations/troubleshooting.md): Common problems with VarMQ workers and queues, what causes each one, and what to do about it.
+- [Upgrading](https://varmq.goptics.org/reference/upgrading.md): What to change in your code when you move from VarMQ v1.10 to the next release: Go 1.27, one binder for each queue kind, removed methods and new adapter versions.
+- [Waiting](https://varmq.goptics.org/guides/waiting.md): Block until a worker goes idle, pauses or stops, or until one job finishes.
+- [What is VarMQ](https://varmq.goptics.org/start/introduction.md): What VarMQ is, when to use it, and its worker and queue model.
+- [Worker lifecycle](https://varmq.goptics.org/concepts/lifecycle.md): The seven worker states, and how Start, Pause, Resume, Stop and Restart move a worker between them.
+- [Worker types](https://varmq.goptics.org/guides/worker-types.md): NewWorker, NewErrWorker and NewResultWorker compared: what each returns, what Add gives back, and which queues each can bind.
+- [Workers and queues](https://varmq.goptics.org/concepts/workers-and-queues.md): Bind queues to a worker, feed one worker from several queues, and why each queue has exactly one worker.
+- [Workflows](https://varmq.goptics.org/guides/workflows.md): Run jobs on several queues in a set order, pass results between them, and undo finished work when a later step fails.

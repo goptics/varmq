@@ -20,7 +20,7 @@ queue := worker.BindQueue()
 worker.WaitUntilStopped() // the jobs already running finish first
 ```
 
-The [`context-worker` example](https://github.com/goptics/varmq/blob/v1.10.0/examples/context-worker/main.go) in the repository shows a worker with concurrency 10 and three-second jobs that stops on Ctrl+C. The jobs that are running finish, and the ones still waiting do not start.
+The [`context-worker` example](https://github.com/goptics/varmq/blob/main/examples/context-worker/main.go) in the repository shows a worker with concurrency 10 and three-second jobs that stops on Ctrl+C. The jobs that are running finish, and the ones still waiting do not start.
 
 With `WithContext`, a cancel leaves the queued jobs in the queue. To finish every queued job on SIGTERM, do not tie the worker to the signal context. Wait for the signal, then call [`WaitAndStop`](https://pkg.go.dev/github.com/goptics/varmq#Worker.WaitAndStop):
 
@@ -54,14 +54,14 @@ Without either, the worker follows no context of yours. It behaves as if you had
 
 `DefaultCtx` is shared: every worker created after it follows that one context, so cancelling it stops all of them. [Configuration](https://varmq.goptics.org/guides/configuration/#the-default-functions) says when the `Default*` functions take effect.
 
-The context does not reach your worker function. A [`Job[T]`](https://pkg.go.dev/github.com/goptics/varmq#Job) has only [`Data()`](https://pkg.go.dev/github.com/goptics/varmq#Job.Data) and [`ID()`](https://pkg.go.dev/github.com/goptics/varmq#Identifiable.ID). A function that needs the context captures it. See [stopping a running job early](#stopping-a-running-job-early).
+The context does not reach your worker function. A [`Job[T]`](https://pkg.go.dev/github.com/goptics/varmq#Job) has [`Data()`](https://pkg.go.dev/github.com/goptics/varmq#Job.Data), [`ID()`](https://pkg.go.dev/github.com/goptics/varmq#Identifiable.ID) and its own `Context()`. That `Context()` is cancelled when the job is [cancelled](https://varmq.goptics.org/concepts/jobs/#cancelling-a-job) or its run ends, not when your context is done. A function that needs your context captures it. See [stopping a running job early](#stopping-a-running-job-early).
 
 ## What cancelling does
 
 When the context is done, because you called its cancel function or its deadline passed, the worker shuts down the way `Stop` does. [The lifecycle page](https://varmq.goptics.org/concepts/lifecycle/) has the states. For jobs, that means:
 
 - **A running job is not interrupted.** VarMQ cannot stop a function. Each running job continues until its function returns.
-- **Jobs that are still waiting do not start.** Between the cancel and the moment the worker notices it, the worker may still hand out a job. A waiting job is not lost or closed. It stays `Queued`, and the worker's [`NumPending`](https://pkg.go.dev/github.com/goptics/varmq#Worker.NumPending) counts it. See [what happens to jobs](https://varmq.goptics.org/concepts/lifecycle/#what-happens-to-jobs).
+- **Jobs that are still waiting do not start.** Between the cancel and the moment the worker notices it, the worker may still give out a job. A waiting job is not lost or closed. It stays `Queued`, and the worker's [`NumPending`](https://pkg.go.dev/github.com/goptics/varmq#Worker.NumPending) counts it. See [what happens to jobs](https://varmq.goptics.org/concepts/lifecycle/#what-happens-to-jobs).
 - **The worker is `Stopping` while jobs run, then `Stopped`.** It reaches `Stopped` once the running jobs have returned and its goroutines are gone.
 - **Nothing is reported as an error.** The cancellation does not reach [`Errs()`](https://pkg.go.dev/github.com/goptics/varmq#Worker.Errs) or the [error handler](https://varmq.goptics.org/guides/errors/).
 - **The queue keeps taking jobs.** [`Add`](https://pkg.go.dev/github.com/goptics/varmq#Queue.Add) still returns `true` after the worker has stopped. The job then waits for a worker that will not run it. [`Close`](https://pkg.go.dev/github.com/goptics/varmq#IExternalBaseQueue.Close) on the queue makes `Add` refuse jobs, and [`Purge`](https://pkg.go.dev/github.com/goptics/varmq#IExternalBaseQueue.Purge) closes the waiting ones. See [queues](https://varmq.goptics.org/guides/queues/#len-purge-and-close).
@@ -118,7 +118,7 @@ To wait for the shutdown, use [`WaitUntilStopped`](https://pkg.go.dev/github.com
 
 ## Stopping a running job early
 
-Because VarMQ does not interrupt a function, a job that should end when the worker shuts down has to watch for it. The worker's `Context()` is the one to watch: it is done when your context is, and also when `Stop` or `Restart` is called. Pass it to anything that accepts a context, or select on its [`Done`](https://pkg.go.dev/context#Context) channel.
+Because VarMQ does not interrupt a function, a job that should end when the worker shuts down has to watch for it. The worker's `Context()` is the one to watch: it is done when your context is, and also when `Stop` or `Restart` is called. Pass it to anything that accepts a context, or select on its [`Done`](https://pkg.go.dev/context#Context) channel. To stop one job instead of the whole worker, [cancel the job](https://varmq.goptics.org/concepts/jobs/#cancelling-a-job) and watch `j.Context()`.
 
 ```go
 package main
@@ -178,6 +178,8 @@ Its [`Err()`](https://pkg.go.dev/context#Context) says why, so a deadline that p
 
 A context that is done stays done. [`Start`](https://pkg.go.dev/github.com/goptics/varmq#Worker.Start) and `Restart` give a stopped worker a new internal context, but they derive it from the context you passed, which is already done. The new one is done from the start.
 
-Both calls still return `nil`, and the worker shuts down again at once. Before it does, it may hand out some of the jobs waiting in the queue, and they run with `Context()` already cancelled. So a cancelled context ends the worker permanently. To run again, create a new worker with a context that is still live. The jobs left in the old queue stay there until you `Purge` them.
+Both calls still return `nil`, and the worker shuts down again at once. Before it does, it may give out some of the jobs waiting in the queue, and they run with `Context()` already cancelled. So a cancelled context ends the worker permanently. To run again, create a new worker with a context that is still live. The jobs left in the old queue stay there until you `Purge` them.
 
 A `Stop` has no such problem: `Restart` after a `Stop` brings the worker back, because the context you passed is still live.
+
+Next: [Concurrency](https://varmq.goptics.org/guides/concurrency/).

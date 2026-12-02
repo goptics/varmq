@@ -2,7 +2,7 @@
 
 Add a slice of jobs in one call with AddAll, then wait for the group and read its results or errors.
 
-[`AddAll`](https://pkg.go.dev/github.com/goptics/varmq#Queue.AddAll) queues a slice of [`Item`](https://pkg.go.dev/github.com/goptics/varmq#Item) values in one call. It returns one handle for the whole group, not one per job. It is a method of the in-memory queues: persistent and distributed queues have only [`Add`](https://pkg.go.dev/github.com/goptics/varmq#Queue.Add).
+[`AddAll`](https://pkg.go.dev/github.com/goptics/varmq#Queue.AddAll) queues a slice of [`Item`](https://pkg.go.dev/github.com/goptics/varmq#Item) values in one call. It returns one handle for the whole group, not one per job. It works on in-memory queues and on queues over shared storage (persistent and distributed). On shared storage, give each item an `ID`: an item without one reports `ErrDetached` in the group.
 
 An `Item` has three fields:
 
@@ -180,3 +180,5 @@ Two of the four items are negative, so the loop receives two errors, `g:q` and `
 ## If you do not read the channel
 
 [`Drain()`](https://pkg.go.dev/github.com/goptics/varmq#Drainer.Drain) discards the results or errors the channel still holds, for a caller that is not going to read them.
+
+Next: [Job IDs](https://varmq.goptics.org/guides/job-ids/).
