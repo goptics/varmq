@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.test-build/
+*.log
+.DS_Store
+
+# superpowers specs and plans (local working docs)
+docs/superpowers/
