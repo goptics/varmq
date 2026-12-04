@@ -17,6 +17,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime:
+          - node
+          - bun
 
     steps:
       - name: Checkout code
@@ -38,6 +44,12 @@ jobs:
         run: npm run typecheck
         working-directory: typescript
 
-      - name: Test on Node.js and Bun
-        run: npm test
+      - name: Run Node.js tests
+        if: matrix.runtime == 'node'
+        run: npm run test:node
+        working-directory: typescript
+
+      - name: Run Bun tests
+        if: matrix.runtime == 'bun'
+        run: npm run test:bun
         working-directory: typescript
