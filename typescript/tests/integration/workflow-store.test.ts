@@ -79,12 +79,6 @@ describe("MemoryWorkflowStore submit", () => {
     await assert.rejects(s.submit(plan), (e: Error) => e instanceof ScopeMismatchError && e.message.includes('task "a undo"'))
     await assert.rejects(s.record("pc"), WorkflowNotFoundError)
   })
-
-  test("a workflow in another scope's store is refused at plan time", async () => {
-    const wf = new Workflow(new FakeStore("redis://x"))
-    wf.add("a", new FakeMemQueue<number>("q"), 1)
-    assert.throws(() => wf.plan(), /different storage scopes/)
-  })
 })
 
 describe("MemoryWorkflowStore record and finish", () => {

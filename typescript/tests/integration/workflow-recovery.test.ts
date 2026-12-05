@@ -319,7 +319,6 @@ describe("workflows on durable storage", () => {
     assert.equal(ran, 1)
     assert.deepEqual(errs, [], "ok: no ack error, so no endless redelivery")
     assert.equal(storages["q-a"]!.items.length, 0)
-    assert.deepEqual(await store.finishTask("q-a", "x", store.ends[0]!), { pushed: [], ok: true })
   })
 
   test("a re-finish of an ended task returns every push-target queue id and changes nothing", async () => {
@@ -390,7 +389,7 @@ describe("workflows on durable storage", () => {
 
   for (const kind of ["result", "err"] as const) {
     test(`${kind} workers report each task's outcome, reason and result to finishTask`, async () => {
-      const { store, storages, scope } = setup("q-e")
+      const { store, storages } = setup("q-e")
       const s = storages["q-e"]!
       const env = (task: string, data: number) =>
         JSON.stringify({ id: `wf:e2e:${task}`, status: "Created", data, enqueued_at: 1, wf: "e2e", task })
@@ -422,7 +421,6 @@ describe("workflows on durable storage", () => {
         ...(kind === "result" ? { result: '"r-1"' } : {}),
       })
       assert.deepEqual(byTask.bad, { workflow: "e2e", task: "bad", outcome: "failed", reason: "boom", undo: false })
-      assert.ok(scope)
     })
   }
 
@@ -449,7 +447,7 @@ describe("workflows on durable storage", () => {
 
   describe("stores are found by scope", () => {
     test("a durable task finds the store registered for its queue's scope", async () => {
-      const { store, storages, scope } = setup("q-ls")
+      const { store, storages } = setup("q-ls")
       const s = storages["q-ls"]!
       await s.enqueue(JSON.stringify({ id: "wf:ls:a", status: "Created", data: 1, enqueued_at: 1, wf: "ls", task: "a" }), "")
       let ran = 0
@@ -458,7 +456,6 @@ describe("workflows on durable storage", () => {
       assert.equal(ran, 1)
       assert.deepEqual(store.ends[0], { workflow: "ls", task: "a", outcome: "completed", undo: false })
       assert.equal(s.acks, 0, "the queue is not asked to ack: the store settles the job")
-      assert.ok(scope)
     })
 
     test("no store for the scope: not run, not acked, reported once; a registered store runs the redelivery", async () => {

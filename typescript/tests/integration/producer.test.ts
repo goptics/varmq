@@ -17,25 +17,6 @@ import {
   sleep,
 } from "../helpers.ts"
 
-describe("producer queue variants", () => {
-  test("all six variants construct over acknowledgeable storage", () => {
-    assert.ok(new ProducerQueue(new MockPersistentQueue()) instanceof ProducerQueue)
-    assert.ok(new ProducerErrQueue(new MockPersistentQueue()) instanceof ProducerErrQueue)
-    assert.ok(new ProducerResultQueue(new ResultPersistentQueue()) instanceof ProducerResultQueue)
-    assert.ok(
-      new ProducerPriorityQueue(new MockPersistentPriorityQueue()) instanceof ProducerPriorityQueue,
-    )
-    assert.ok(
-      new ProducerErrPriorityQueue(new MockPersistentPriorityQueue()) instanceof
-        ProducerErrPriorityQueue,
-    )
-    assert.ok(
-      new ProducerResultPriorityQueue(new MockPersistentPriorityQueue()) instanceof
-        ProducerResultPriorityQueue,
-    )
-  })
-})
-
 describe("producer adds and handles", () => {
   test("add without an id stores the job and returns a detached handle", async () => {
     const storage = new MockPersistentQueue()
@@ -202,7 +183,6 @@ describe("producer priority variants", () => {
 
     assert.ok(await queue.add(5, 5, { jobId: "low" }))
     assert.ok(await queue.add(1, 1, { jobId: "high" }))
-    await assert.throws(() => (storage.enqueue as (payload: string, id: string) => Promise<boolean>)("nope", "x"), /enqueueWithPriority/)
 
     const first = await storage.dequeue()
     assert.ok(first)

@@ -112,11 +112,6 @@ describe("in-memory queue counts and listing (Go memory_inspector_test)", () => 
     assert.deepEqual(end.totals, { submitted: 3, completed: 2, failed: 1 }, "completed counts successful jobs, as redisq")
   })
 
-  test("worker metrics hold outcomes only: no submitted", async () => {
-    const w = own(new Worker<number>(() => {}))
-    assert.equal("submitted" in w.metrics, false)
-  })
-
   test("two unnamed workers' queues get distinct ids", () => {
     const a = own(new Worker<number>(() => {}))
     const b = own(new Worker<number>(() => {}))

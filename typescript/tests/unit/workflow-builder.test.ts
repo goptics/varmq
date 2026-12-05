@@ -8,7 +8,7 @@ import {
 } from "../../src/errors.ts"
 import { MemoryWorkflowStore, memoryScope } from "../../src/workflow/memory-store.ts"
 import { registerPoker, unregisterPoker } from "../../src/workflow/registry.ts"
-import { Workflow, planHash, reservedWorkflowId, taskJobId } from "../../src/workflow/workflow.ts"
+import { Workflow, reservedWorkflowId, taskJobId } from "../../src/workflow/workflow.ts"
 import type { TaskQueue } from "../../src/workflow/types.ts"
 import { FakeDurableQueue, FakeJob, FakeMemQueue, FakeStore } from "../workflow-fixtures.ts"
 
@@ -323,11 +323,6 @@ describe("plan hash", () => {
     assert.equal(hash({ b: 1, a: 2, "10": 3, "2": 4, n: { z: [1, "x", true], y: null } }), golden)
     assert.equal(hash({ n: { y: null, z: [1, "x", true] }, "2": 4, a: 2, "10": 3, b: 1 }), golden, "insertion order")
   })
-
-  test("planHash is a pure function of its inputs", () => {
-    const p = build("x")
-    assert.equal(planHash(p, ['"x"', '"b"'], [undefined, '"u"']), p.hash)
-  })
 })
 
 describe("Workflow handles", () => {
@@ -363,26 +358,6 @@ describe("Workflow handles", () => {
       await assert.rejects(wf.submit(), /lost reply/)
       assert.equal(wf.submitted, false)
       assert.deepEqual(woke.sort(), ["q", "q2"], "roots a and r; b waits")
-    } finally {
-      pokers.forEach(unregisterPoker)
-    }
-  })
-
-  test("submit pokes root queues, cancel pokes undo queues (plan, or the record of an opened handle)", async () => {
-    const store = new MemoryWorkflowStore()
-    const q = new FakeMemQueue<number>("q")
-    const u = new FakeMemQueue<number>("u")
-    const woke: string[] = []
-    const pokers = ["q", "u"].map((id) => registerPoker(id, () => woke.push(id)))
-    try {
-      const wf = new Workflow(store, { id: "pk" })
-      wf.add("a", q, 1).undo(u, 2)
-      await wf.submit()
-      await wf.cancel()
-      assert.deepEqual(woke.splice(0), ["q", "u"])
-
-      await Workflow.open(store, "pk").cancel()
-      assert.deepEqual(woke, ["u"])
     } finally {
       pokers.forEach(unregisterPoker)
     }

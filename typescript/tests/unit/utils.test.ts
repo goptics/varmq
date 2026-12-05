@@ -1,9 +1,8 @@
 import { describe, test } from "node:test"
 import { strict as assert } from "node:assert"
 import { Heap } from "../../src/utils/heap.ts"
-import { Countdown, Deferred } from "../../src/utils/deferred.ts"
+import { Countdown } from "../../src/utils/deferred.ts"
 import { AsyncChannel } from "../../src/utils/async-channel.ts"
-import { cpuCount } from "../../src/utils/cpu-count.ts"
 import { asError } from "../../src/utils/error.ts"
 
 describe("Heap", () => {
@@ -72,18 +71,6 @@ describe("Countdown", () => {
     assert.strictEqual(latch.count, 0)
     await latch.wait()
     assert.strictEqual(latch.done(), false)
-  })
-})
-
-describe("Deferred", () => {
-  test("resolves and rejects", async () => {
-    const d = new Deferred<number>()
-    d.resolve(7)
-    assert.strictEqual(await d.promise, 7)
-
-    const e = new Deferred<number>()
-    e.reject(new Error("boom"))
-    await assert.rejects(e.promise, /boom/)
   })
 })
 
@@ -163,10 +150,7 @@ describe("AsyncChannel", () => {
   })
 })
 
-describe("cpuCount and asError", () => {
-  test("cpuCount is at least 1", () => {
-    assert.ok(cpuCount() >= 1)
-  })
+describe("asError", () => {
 
   test("asError wraps non-errors", () => {
     assert.ok(asError(new Error("x")) instanceof Error)

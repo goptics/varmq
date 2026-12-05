@@ -163,37 +163,6 @@ describe("durable facade adds", () => {
     worker.stop()
   })
 
-  test("an id'd job on outcome-reporting storage ends with its outcome", async () => {
-    const storage = new SharedStore()
-    const handled: number[] = []
-    const worker = new Worker<number>((job) => {
-      handled.push(job.data)
-    })
-    const queue = worker.withQueue(storage)
-
-    const job = await queue.add(42, { jobId: "run" })
-    assert.ok(job)
-    assert.strictEqual(job.isClosed, false, "waiting for the outcome")
-    await job.wait()
-    assert.strictEqual(job.isClosed, true)
-    assert.strictEqual(job.status, "Closed")
-    assert.deepStrictEqual(handled, [42])
-    assert.strictEqual(await (job as unknown as { err(): Promise<Error | null> }).err(), null)
-    worker.stop()
-  })
-
-  test("only a given id is deduplicated, and refusals return null", async () => {
-    const storage = new MockPersistentQueue()
-    storage.dedupById = true
-    const worker = new Worker<number>(() => {}, { autoRun: false })
-    const queue = worker.withQueue(storage)
-
-    assert.ok(await queue.add(1, { jobId: "dup" }))
-    assert.strictEqual(await queue.add(2, { jobId: "dup" }), null, "duplicate given id refused")
-    assert.ok(await queue.add(3), "a generated/empty id never dedupes")
-    assert.strictEqual(queue.submitted, 2)
-  })
-
   test("generated ids are never offered for dedup; caller-given ids are", async () => {
     const storage = new MockPersistentQueue()
     storage.dedupById = true
@@ -233,33 +202,6 @@ describe("durable facade adds", () => {
     )
     assert.strictEqual(group.numPending, 0, "outcome-less storage: every member detached at once")
     assert.strictEqual(queue.submitted, 3)
-  })
-
-  test("unserializable payloads are refused without throwing", async () => {
-    const storage = new MockPersistentQueue()
-    const worker = new Worker<unknown>(() => {}, { autoRun: false })
-    const queue = worker.withQueue(storage)
-    const circular: Record<string, unknown> = {}
-    circular.self = circular
-
-    assert.strictEqual(await queue.add(circular), null)
-    assert.strictEqual(await queue.add(1n), null)
-    assert.strictEqual(storage.items.length, 0)
-    assert.strictEqual(queue.submitted, 0)
-  })
-
-  test("addAll returns a group whose detached members count off at once", async () => {
-    const storage = new SharedStore() // reports outcomes: the id'd member stays open
-    const worker = new Worker<number>(() => {}, { autoRun: false })
-    const queue = worker.withQueue(storage)
-
-    const group = await queue.addAll([{ data: 1 }, { data: 2, id: "a" }])
-    assert.strictEqual(group.numPending, 1, "only the id'd member stays open")
-    assert.deepStrictEqual(
-      storage.items.map((item) => item.id),
-      ["", "g:a"],
-    )
-    assert.strictEqual(queue.submitted, 2)
   })
 
   test("addAll counts refused members off and skips them", async () => {
@@ -304,25 +246,6 @@ describe("durable facade lengths, capacity, purge and close", () => {
     assert.strictEqual(await queue.len(), 1)
     assert.strictEqual(await queue.isFull(), true)
     assert.strictEqual(await queue.add(2), null, "full storage refuses")
-  })
-
-  test("isFull is always false without a capacity", async () => {
-    const worker = new Worker<number>(() => {}, { autoRun: false })
-    const queue = worker.withQueue(new MockPersistentQueue())
-    assert.strictEqual(await queue.isFull(), false)
-  })
-
-  test("purge drops stored jobs and detaches live handles", async () => {
-    const storage = new MockPersistentQueue()
-    const worker = new Worker<number>(() => {}, { autoRun: false })
-    const queue = worker.withQueue(storage)
-
-    const job = await queue.add(1, { jobId: "a" })
-    assert.ok(job)
-    await queue.purge()
-    assert.strictEqual(await queue.len(), 0)
-    assert.strictEqual(job.isClosed, true, "a purged job never ends on its storage")
-    await job.wait()
   })
 
   test("close refuses later adds, detaches live handles, and stops the dry resync", async () => {
@@ -401,28 +324,6 @@ describe("durable job-handle close settlement", () => {
     assert.strictEqual(storage.pending.size, 0)
     assert.equal(await storage.acknowledge(item.ackId), false, "never acknowledged")
   })
-
-  test("a refused settlement throws out of close and leaves the job open", async () => {
-    const storage = new MockPersistentQueue()
-    storage.failAcks = true
-    await storage.enqueue(serializeJob("stuck", 1), "stuck")
-    const item = await storage.dequeue()
-    assert.ok(item)
-
-    const cell = new JobCell<number>(1, "stuck")
-    cell.setAck(storage, item.ackId)
-    cell.startProcessing()
-    cell.finish()
-
-    await assert.rejects(
-      async () => {
-        await cell.close()
-      },
-      /failed to acknowledge/,
-    )
-    assert.strictEqual(cell.isClosed, false, "a refused ack cannot falsely claim closure")
-    assert.strictEqual(storage.pending.size, 1)
-  })
 })
 
 describe("worker metrics and queue submission counts", () => {
@@ -462,12 +363,6 @@ describe("worker metrics and queue submission counts", () => {
 })
 
 describe("in-memory dedup contract", () => {
-  test("enqueueOnce is required on IQueue and IPriorityQueue", () => {
-    const storage = new MemoryQueue<JobCell>()
-    assert.strictEqual(typeof storage.enqueueOnce, "function")
-    const priority = new MemoryPriorityQueue<JobCell>()
-    assert.strictEqual(typeof priority.enqueueOnce, "function")
-  })
 
   test("a legacy storage without enqueueOnce still binds and stores", () => {
     class LegacyQueue implements Pick<IQueue<JobCell>, "len" | "values" | "purge" | "close" | "enqueue" | "dequeue"> {

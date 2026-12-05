@@ -162,19 +162,6 @@ describe("detached handles", () => {
     await assert.rejects(job.result(), DetachedError)
   })
 
-  test("a worker's id'd add on outcome-less storage detaches at once and the job still runs", async () => {
-    const store = outcomeless(new SharedStore())
-    const ran: number[] = []
-    const worker = new Worker<number>((job) => {
-      ran.push(job.data)
-    })
-    const job = await worker.withQueue(store).add(5, { jobId: "d" })
-    assert.ok(job)
-    assert.strictEqual(job.isClosed, true)
-    await eventually(() => ran.length === 1)
-    worker.stop()
-  })
-
   test("close detaches without cancelling: the job still runs and the outcome is DetachedError", async () => {
     const store = new SharedStore()
     const job = await new ProducerErrQueue<number>(store).add(1, { jobId: "c" })

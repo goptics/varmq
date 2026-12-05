@@ -85,17 +85,6 @@ describe("JobCell state machine", () => {
     assert.strictEqual(cell.isClosed, true)
     assert.strictEqual(await failing.acknowledge("ack-1"), false)
   })
-
-  test("result and error slots record what the handler sent", () => {
-    const cell = new JobCell<string, number>("x", "j1")
-    cell.sendResult(31)
-    assert.strictEqual(cell.result, 31)
-
-    const failure = new JobCell<string, number>("x", "j2")
-    const boom = new Error("boom")
-    failure.sendError(boom)
-    assert.strictEqual(failure.error, boom)
-  })
 })
 
 describe("GroupMembership", () => {

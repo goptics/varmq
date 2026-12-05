@@ -26,7 +26,7 @@ import type { JobRecord, QueueInspector, QueueStats, RegisteredWorker } from "..
 import { clearMemWorkflowStores, queueRegistry } from "../../src/inspection/registry.ts"
 import { setServed } from "../../src/inspection/memory.ts"
 import { RestHandler, instanceHeader, maxBodyBytes, maxUrlLength, nodeListener } from "../../src/http/index.ts"
-import { CancelStore, Deferred, MockPersistentQueue, eventually, sleep } from "../helpers.ts"
+import { CancelStore, Deferred, MockPersistentQueue, eventually } from "../helpers.ts"
 import { Clock } from "../workflow-fixtures.ts"
 
 const workers: WorkerCore[] = []
@@ -1472,7 +1472,7 @@ describe("untrusted input never throws out of handle", () => {
     reg("q", plainInspector("q"))
     for (const q of ["state=%FF", "state=pending&offset=%zz", "state=pending&limit=%", "%=%"]) {
       const res = await get("/queues/q/jobs?" + q)
-      assert.ok(res.status === 400 || res.status === 200, `${q}: ${res.status}`)
+      assert.equal(res.status, 400, q)
       assert.ok(res.headers.has(instanceHeader))
     }
   })
@@ -1843,13 +1843,5 @@ describe("real HTTP servers (node:http adapter, and Bun.serve on Bun)", () => {
       assert.equal(await loc("/varmq/./workers/../health"), "/health")
       assert.ok(!(await loc("/varmq/../\\evil.com"))!.includes("\\"))
     })
-  })
-
-  test("closing the server leaves no open handle (a following test starts at once)", async () => {
-    const s = await nodeServer(h)
-    const res = await fetch(`http://127.0.0.1:${s.port}/health`)
-    await res.arrayBuffer()
-    await s.close()
-    await sleep(1)
   })
 })

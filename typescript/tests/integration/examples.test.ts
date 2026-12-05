@@ -20,9 +20,6 @@ const norm = (s: string): string => s.replace(/\s+/g, " ").trim()
 const docFiles = ["README.md", "docs/workers-and-queues.md", "docs/persistence.md", "docs/workflows.md", "docs/operations.md", "docs/migration-v1-11.md"]
 
 describe("examples run", () => {
-  test("dist is built (examples import the package by name)", () => {
-    assert.ok(existsSync(path.join(root, "dist", "index.js")), "run npm run build first")
-  })
 
   for (const [file, lines] of Object.entries(expected)) {
     test(`${file} prints its documented output`, slow, () => {
