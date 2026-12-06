@@ -10,7 +10,7 @@ import {
   groupItemId,
 } from "./job/handles.ts"
 import type { GroupJobHandle, ErrGroupJobHandle, ResultGroupJobHandle } from "./job/handles.ts"
-import { QueueSource, acceptRaw } from "./source.ts"
+import { QueueSource } from "./source.ts"
 import { maxBatch, purgeStateFor } from "./dispatch-batch.ts"
 import { isQueuePaused, onQueueResume, pauseQueue, resumeQueue } from "./queue-pause.ts"
 import type { WorkerCore } from "./worker.ts"
@@ -56,7 +56,6 @@ export abstract class ExternalQueueBase<T> {
   protected readonly capacity: number
   private _submitted = 0 // only when the storage inspects itself: no inspector to count
   private readonly source: QueueSource
-  private rawMarked = false
 
   constructor(worker: WorkerCore, storage: FacadeStorage, options?: QueueOptions) {
     this.worker = worker
@@ -215,24 +214,6 @@ export abstract class ExternalQueueBase<T> {
     return true
   }
 
-  // Stores the bare payload: no handle, no id, no job object until dispatch. A null or
-  // undefined payload (dequeue's empty marker) or a JobCell payload (read as a job) gets a cell now.
-  protected pushPayload(data: T, priority: number | null): boolean {
-    if (data === null || data === undefined || data instanceof JobCell) {
-      const cell = new JobCell<T>(data, "")
-      return priority === null ? this.storeJob(cell, "") : this.storeJobAtPriority(cell, priority, "")
-    }
-    if (!this.rawMarked) {
-      acceptRaw(this.storage, this.inspector)
-      this.rawMarked = true
-    }
-    const storage = this.storage as unknown as { enqueue(item: unknown, priority?: number): boolean }
-    if (!(priority === null ? storage.enqueue(data) : storage.enqueue(data, priority))) return false
-    this.accepted()
-    this.worker.notify()
-    return true
-  }
-
   private enqueue(cell: JobCell<any, any>, givenId: string): boolean {
     const dedupe =
       givenId !== "" && typeof (this.storage as { enqueueOnce?: unknown }).enqueueOnce === "function"
@@ -253,15 +234,6 @@ export abstract class ExternalQueueBase<T> {
 export class Queue<T> extends ExternalQueueBase<T> {
   constructor(worker: WorkerCore, storage: FacadeStorage, options?: QueueOptions) {
     super(worker, storage, options)
-  }
-
-  /**
-   * Adds data with no handle and no job id: cheaper than add() for fire-and-forget work.
-   * The handler still gets a full job view. No dedup, no cancel before start. False
-   * when the storage refuses it (full or closed).
-   */
-  push(data: T): boolean {
-    return this.pushPayload(data, null)
   }
 
   add(data: T, options?: JobOptions): QueuedJob<T> | null {
@@ -289,15 +261,6 @@ export class ErrQueue<T> extends ExternalQueueBase<T> {
     super(worker, storage, options)
   }
 
-  /**
-   * Adds data with no handle and no job id: cheaper than add() for fire-and-forget work.
-   * The handler still gets a full job view. No dedup, no cancel before start. False
-   * when the storage refuses it (full or closed).
-   */
-  push(data: T): boolean {
-    return this.pushPayload(data, null)
-  }
-
   add(data: T, options?: JobOptions): QueuedErrJob<T> | null {
     const { id, given } = this.newJobId(options)
     const cell = new JobCell<T>(data, id)
@@ -320,15 +283,6 @@ export class ErrQueue<T> extends ExternalQueueBase<T> {
 export class ResultQueue<T, R> extends ExternalQueueBase<T> {
   constructor(worker: WorkerCore, storage: FacadeStorage, options?: QueueOptions) {
     super(worker, storage, options)
-  }
-
-  /**
-   * Adds data with no handle and no job id: cheaper than add() for fire-and-forget work.
-   * The handler still gets a full job view. No dedup, no cancel before start. False
-   * when the storage refuses it (full or closed).
-   */
-  push(data: T): boolean {
-    return this.pushPayload(data, null)
   }
 
   add(data: T, options?: JobOptions): QueuedResultJob<T, R> | null {
@@ -362,14 +316,6 @@ export class PriorityQueue<T> extends ExternalQueueBase<T> {
     return true
   }
 
-  /**
-   * Adds data at a priority (lower runs first) with no handle and no job id; see
-   * Queue.push. False when the storage refuses it.
-   */
-  push(data: T, priority: number): boolean {
-    return this.pushPayload(data, priority)
-  }
-
   add(data: T, priority: number, options?: JobOptions): QueuedJob<T> | null {
     const { id, given } = this.newJobId(options)
     const cell = new JobCell<T>(data, id)
@@ -398,14 +344,6 @@ export class ErrPriorityQueue<T> extends ExternalQueueBase<T> {
     return true
   }
 
-  /**
-   * Adds data at a priority (lower runs first) with no handle and no job id; see
-   * Queue.push. False when the storage refuses it.
-   */
-  push(data: T, priority: number): boolean {
-    return this.pushPayload(data, priority)
-  }
-
   add(data: T, priority: number, options?: JobOptions): QueuedErrJob<T> | null {
     const { id, given } = this.newJobId(options)
     const cell = new JobCell<T>(data, id)
@@ -432,14 +370,6 @@ export class ResultPriorityQueue<T, R> extends ExternalQueueBase<T> {
 
   protected override get taskPriority(): boolean {
     return true
-  }
-
-  /**
-   * Adds data at a priority (lower runs first) with no handle and no job id; see
-   * Queue.push. False when the storage refuses it.
-   */
-  push(data: T, priority: number): boolean {
-    return this.pushPayload(data, priority)
   }
 
   add(data: T, priority: number, options?: JobOptions): QueuedResultJob<T, R> | null {

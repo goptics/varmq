@@ -73,7 +73,6 @@ The exported `Source` interface gained `exactLen(): Promise<number>`. A custom `
 | Item | Go v1.11 | TypeScript |
 | --- | --- | --- |
 | Adapter `enqueue` failure | `Enqueue` returns `bool` | rejection propagates out of `add()` |
-| Fire-and-forget add | none: every `Add` returns a job | `push(data)` on in-memory facades: bare payload, no handle, no id |
 | `Func`/`ErrFunc`/`ResultFunc` with no function | `errNilFunction` ("provided function is nil") | no check: the payload type forbids `null`; a `null` payload fails with the runtime `TypeError` |
 | Result with a throwing `toJSON` | the run fails (panic) | no result |
 | Result size limit | 64 KiB of `json.Marshal`, which escapes `<`, `>`, `&`, U+2028/2029 | 64 KiB UTF-8 bytes of `JSON.stringify`, no such escaping |

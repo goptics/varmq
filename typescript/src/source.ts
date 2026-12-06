@@ -6,7 +6,6 @@ import type { Strategy } from "./types.ts"
 import { asError } from "./utils/error.ts"
 import { canPause, isQueuePaused } from "./queue-pause.ts"
 import { PurgeState, maxBatch, purgeStateFor } from "./dispatch-batch.ts"
-import type { MemQueueInspector } from "./inspection/memory.ts"
 
 /** What the dispatcher pulls jobs from: every bound queue and topic subscription is wrapped in one. */
 export interface Source {
@@ -30,23 +29,10 @@ export interface Source {
   readonly hold?: object | null
 }
 
-// storage -> inspector of the first handle that push()ed into it. Per storage, not per
-// source: any handle bound to the storage may dequeue a bare payload.
-// ponytail: one counter per storage; a second pushing handle's runs count on the first one's
-// inspector (totals stay right). Per-payload owner needs a wrapper object per push.
-const rawStores = new WeakMap<object, MemQueueInspector | null>()
-
-/** Marks a storage as holding bare push() payloads. @internal */
-export function acceptRaw(storage: object, counter: MemQueueInspector | null): void {
-  if (!rawStores.has(storage)) rawStores.set(storage, counter)
-}
-
 /** Reads any in-memory storage. */
 export class QueueSource implements Source {
   private _storage: { len(): number; dequeue(): unknown }
   private reportError: (error: Error) => void
-  private rawOk = false
-  private counter: MemQueueInspector | null = null
 
   readonly maxBatch: number
   readonly purgeState: PurgeState | null
@@ -93,22 +79,8 @@ export class QueueSource implements Source {
     }
     if (item === null || item === undefined) return null
     if (item instanceof JobCell) return item
-    if (this.rawOk || this.loadRaw()) {
-      // a push()ed payload: its cell is made at dispatch, so a queued payload holds no job object
-      const cell = new JobCell(item, "")
-      cell.countedBy(this.counter)
-      cell.markQueued()
-      return cell
-    }
     this.reportError(new Error("failed to cast job: storage returned something that is not a job"))
     return null
-  }
-
-  private loadRaw(): boolean {
-    if (!rawStores.has(this._storage)) return false
-    this.rawOk = true
-    this.counter = rawStores.get(this._storage) ?? null
-    return true
   }
 
   nextAsync(): Promise<JobCell | null> {

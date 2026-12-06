@@ -54,12 +54,10 @@ JobOptions:    jobId
 
 `worker.bindQueue()` and `worker.bindPriorityQueue()` make in-memory queues. `worker.withQueue(storage)` and `worker.withPriorityQueue(storage)` bind custom storage: in-memory `IQueue`/`IPriorityQueue` (sync) or an adapter (see [persistence](persistence.md)). Overloads pick the facade: in-memory storage gives sync facades, adapter storage gives async facades.
 
-| Facade | `add` | `push` | `addAll` |
-| --- | --- | --- | --- |
-| `Queue`, `ErrQueue`, `ResultQueue` | `add(data, options?)` | `push(data)` | `addAll(items)` |
-| `PriorityQueue` and Err/Result variants | `add(data, priority, options?)`, lower number first | `push(data, priority)` | `addAll(items)`, each item may carry `priority` |
-
-`push` is TS-only fire-and-forget: returns `true`/`false`, no handle, no job id. Stores the bare payload; the job object is made at dispatch (~10 B per waiting job vs ~95 B for `add`). The handler still gets a full job view (`signal`, `status`, `cancel`). Gives up: dedup by id, cancel before start, the job's id in inspection, waiting on the job. Several handles pushing into one storage: `submitted` counts per pushing handle, but completed, failed and processing of pushed jobs go to the first pushing handle's inspector.
+| Facade | `add` | `addAll` |
+| --- | --- | --- |
+| `Queue`, `ErrQueue`, `ResultQueue` | `add(data, options?)` | `addAll(items)` |
+| `PriorityQueue` and Err/Result variants | `add(data, priority, options?)`, lower number first | `addAll(items)`, each item may carry `priority` |
 
 ```ts
 // autoRun: false keeps the worker idle until start(), so all three jobs are

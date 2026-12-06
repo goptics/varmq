@@ -89,4 +89,3 @@ Owner decisions still open (they do not change a row): package version, `reposit
 | redis-storage sections 1, 2, 4 to 6.9 (keys, scripts, retention) | none | none: no adapter in scope | N/A |
 | redis-storage section 8 instance records | `InstanceRecord`, `reportInstances` | instance | I |
 | Dry-source resync cadence | `persistentResyncMs` 100 ms, every dry ack source | persistent, batching | DD |
-| none (TS addition) | `push(data)` / `push(data, priority)` on in-memory facades: no handle, payload stored bare | queue | DD |

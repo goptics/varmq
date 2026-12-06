@@ -87,53 +87,6 @@ const libs = {
     },
   },
 
-  // Same worker, but push(): no handle, no id; the job object is made at dispatch.
-  "varmq (push)": {
-    async sync(n) {
-      let sum = 0
-      const w = new Worker((j) => { sum += j.data }, C)
-      const q = w.bindQueue()
-      for (let i = 0; i < n; i++) q.push(i)
-      await w.wait()
-      w.stop()
-      return sum
-    },
-    async queued(n) {
-      let sum = 0
-      const w = new Worker((j) => { sum += j.data }, { concurrency: C, autoRun: false })
-      const q = w.bindQueue()
-      for (let i = 0; i < n; i++) q.push(i)
-      w.start()
-      await w.wait()
-      w.stop()
-      return sum
-    },
-    async asyncJob(n) {
-      let sum = 0
-      const w = new Worker(async (j) => { await null; sum += j.data }, C)
-      const q = w.bindQueue()
-      for (let i = 0; i < n; i++) q.push(i)
-      await w.wait()
-      w.stop()
-      return sum
-    },
-    pending(n, gate) {
-      const w = new Worker(async (j) => { if (j.data === -1) await gate }, 1)
-      const q = w.bindQueue()
-      q.push(-1)
-      for (let i = 0; i < n; i++) q.push(i)
-      return async () => { await w.wait(); w.stop() }
-    },
-    async io(n, conc, ms) {
-      const w = new Worker(() => sleep(ms), conc)
-      const q = w.bindQueue()
-      for (let i = 0; i < n; i++) q.push(i)
-      await w.wait()
-      w.stop()
-      return n
-    },
-  },
-
   "p-queue": {
     async sync(n) {
       let sum = 0
