@@ -115,8 +115,15 @@ export class FakeStore
     this.#listeners.push(listener)
   }
 
+  // The outcome carries the decoded value; invalid JSON changes nothing (spec 6.13).
   acknowledgeResult(ackId: string, resultJson: string): Promise<boolean> {
-    return Promise.resolve(this.#finish(ackId, "completed", "", resultJson))
+    let result: unknown
+    try {
+      result = JSON.parse(resultJson)
+    } catch {
+      return Promise.resolve(false)
+    }
+    return Promise.resolve(this.#finish(ackId, "completed", "", result))
   }
 
   watchOutcome(id: string, fn: (outcome: JobOutcome) => void): () => void {
@@ -183,7 +190,7 @@ export class FakeStore
   }
 
   // An unknown or already-settled ack id is success with no effect (late ack after a requeue).
-  #finish(ackId: string, state: OutcomeState, reason: string, result?: string): boolean {
+  #finish(ackId: string, state: OutcomeState, reason: string, result?: unknown): boolean {
     if (!this.pending.delete(ackId)) return true
     const id = this.#jobIds.get(ackId) ?? ""
     this.#jobIds.delete(ackId)

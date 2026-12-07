@@ -138,9 +138,9 @@ class InspectedCancelStore extends CancelStore {
   async queueStats(): Promise<QueueStats> {
     return { counts: { pending: 0, processing: 0, completed: 0, failed: 0 }, totals: { submitted: 0, completed: 0, failed: 0 }, paused: false }
   }
-  #record(o: { id: string; state: string; result?: string }): JobRecord {
+  #record(o: { id: string; state: string; result?: unknown }): JobRecord {
     const r: JobRecord = { id: o.id, state: o.state as JobRecord["state"], payload: null, attempts: 1 }
-    if (o.result !== undefined) r.result = JSON.parse(o.result)
+    if (o.result !== undefined) r.result = o.result
     return r
   }
   async jobs(state: string): Promise<JobRecord[]> {

@@ -37,8 +37,12 @@ export interface JobOutcome {
   state: OutcomeState
   /** The reason of a failed or cancelled job. */
   error?: string
-  /** The JSON a result worker left (acknowledgeResult); absent for other jobs and a dropped result. */
-  result?: string
+  /**
+   * The decoded JSON value a result worker left (acknowledgeResult), parsed
+   * once by the storage. undefined: no result (other jobs, a dropped result).
+   * null is a real result (the handler returned null).
+   */
+  result?: unknown
 }
 
 /**

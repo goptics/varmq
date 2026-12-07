@@ -257,6 +257,21 @@ describe("outcome states", () => {
     worker.stop()
   })
 
+  test("a null result is a real result; an outcome's result is the decoded value", async () => {
+    const store = new SharedStore()
+    const worker = new ResultWorker<number, unknown>((job) => (job.data === 0 ? null : [job.data]))
+    const queue = worker.withQueue(store)
+    const none = await queue.add(0, { jobId: "null" })
+    const list = await queue.add(1, { jobId: "list" })
+    assert.ok(none && list)
+    assert.strictEqual(await none.result(), null)
+    assert.deepStrictEqual(await list.result(), [1])
+    assert.strictEqual(store.outcomes.get("null")!.result, null)
+    assert.ok("result" in store.outcomes.get("null")!)
+    assert.ok(Array.isArray(store.outcomes.get("list")!.result), "decoded, not JSON text")
+    worker.stop()
+  })
+
   test("a failed result job rejects with RemoteError", async () => {
     const store = new SharedStore()
     const worker = new ResultWorker<number, number>(() => {

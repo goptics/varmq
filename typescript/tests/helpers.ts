@@ -302,7 +302,7 @@ export class SharedStore extends MockPersistentQueue implements IDistributedQueu
   }
 
   /** Settles a pending item with an outcome record and fires the id's watches. Unknown or settled ack id: true, no effect. */
-  protected finish(ackId: string, state: OutcomeState, reason: string, result?: string): boolean {
+  protected finish(ackId: string, state: OutcomeState, reason: string, result?: unknown): boolean {
     if (!this.pending.delete(ackId)) return true
     const id = this.#jobIds.get(ackId) ?? ""
     this.#jobIds.delete(ackId)
@@ -326,9 +326,15 @@ export class SharedStore extends MockPersistentQueue implements IDistributedQueu
     return Promise.resolve(this.finish(ackId, "failed", reason))
   }
 
-  /** Keeps the result JSON with the record; set to undefined on an instance to hide it. */
+  /** Keeps the decoded result with the record; set to undefined on an instance to hide it. Invalid JSON: false, no change. */
   acknowledgeResult(ackId: string, resultJson: string): Promise<boolean> {
-    return Promise.resolve(this.finish(ackId, "completed", "", resultJson))
+    let result: unknown
+    try {
+      result = JSON.parse(resultJson)
+    } catch {
+      return Promise.resolve(false)
+    }
+    return Promise.resolve(this.finish(ackId, "completed", "", result))
   }
 
   watchOutcome(id: string, fn: (outcome: JobOutcome) => void): () => void {

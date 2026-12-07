@@ -72,7 +72,7 @@ With `acknowledgeResult(ackId, resultJson)` a result worker's job leaves its res
 
 - The result is `JSON.stringify` of the handler's return value. A value with no JSON form (`undefined`, a function, BigInt, a cycle, or a throwing `toJSON`) is no result: the job is acknowledged without one. A throwing `toJSON` is no result here, where Go fails the run on a panicking `MarshalJSON`.
 - The limit is 64 KiB. It counts the UTF-8 bytes of the `JSON.stringify` text. Go's `json.Marshal` escapes `<`, `>`, `&` and U+2028/U+2029 as `\u003c` style sequences, so a result with many of those is longer in Go than in TypeScript. Results near the limit can pass here and fail in Go, and the reverse. Over the limit is no result.
-- `JobOutcome.result` is the JSON text (a string), not bytes.
+- `JobOutcome.result` is the decoded JSON value, parsed once by the adapter (on Redis the outcome message carries it raw, spec 6.13). `undefined` means no result; `null` is a real result.
 
 ## Producers, handles and remote jobs
 

@@ -156,13 +156,8 @@ export class RemoteJob<T = unknown> implements Job<T>, ErrJob<T> {
   snapshot(): { error: Error | null; hasResult: boolean; value: unknown } {
     const error = this.outcomeError()
     if (error) return { error, hasResult: false, value: undefined }
-    const json = this.outcome?.result
-    if (json === undefined || json === "") return { error: null, hasResult: false, value: undefined }
-    try {
-      return { error: null, hasResult: true, value: JSON.parse(json) }
-    } catch (parseError) {
-      return { error: parseError as Error, hasResult: false, value: undefined }
-    }
+    const value = this.outcome?.result
+    return { error: null, hasResult: value !== undefined, value }
   }
 
   private outcomeError(): Error | null {
