@@ -13,8 +13,7 @@ export const languages: Language[] = [{ id: 'go', title: 'Go', dir: '(go)' }];
 
 /** Language of a content path such as '(go)/start/introduction.mdx'. Unknown first segment -> 'go'. */
 export function langOf(path: string): LangId {
-	const dir = path.split('/')[0];
-	return (dir === 'typescript' ? 'typescript' : 'go') satisfies LangId;
+	return path.split('/')[0] === 'typescript' ? 'typescript' : 'go';
 }
 
 const firstUrl = (nodes: PageTree.Node[]): string | undefined => {
@@ -24,12 +23,21 @@ const firstUrl = (nodes: PageTree.Node[]): string | undefined => {
 	}
 };
 
-/** The root folder node of `lang` in a page tree; the tree itself if it has no root folders. */
+// Languages served under a '/<id>' URL prefix. Go lives at '/'.
+const prefixed: LangId[] = ['typescript'];
+const under = (url: string | undefined, id: LangId) => url === `/${id}` || !!url?.startsWith(`/${id}/`);
+
+/**
+ * The root folder node of `lang` in a page tree; the tree itself if it has no root folders. A language with no root
+ * folder gets an empty folder, never another language's pages. Tree URLs may or may not end with a slash.
+ * ponytail: a root folder's language comes from its first page's URL prefix. Go is the root under no other prefix.
+ */
 export function langRoot(tree: PageTree.Root, lang: LangId): PageTree.Root | PageTree.Folder {
 	const roots = tree.children.filter((n): n is PageTree.Folder => n.type === 'folder' && !!n.root);
 	if (roots.length === 0) return tree;
-	// ponytail: Go pages live at '/', so they match by folder name; other languages by '/<id>/' URL prefix.
-	const byUrl = roots.find((r) => firstUrl(r.children)?.startsWith(`/${lang}/`));
-	const title = languages.find((l) => l.id === lang)?.title;
-	return byUrl ?? roots.find((r) => r.name === title) ?? tree;
+	const owns = (r: PageTree.Folder) => {
+		const url = firstUrl(r.children);
+		return lang === 'go' ? !prefixed.some((id) => under(url, id)) : under(url, lang);
+	};
+	return roots.find(owns) ?? { type: 'folder', name: '', children: [] };
 }

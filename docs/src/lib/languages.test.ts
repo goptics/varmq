@@ -15,6 +15,12 @@ const two: PageTree.Root = {
 	name: 'Docs',
 	children: [root('Go', ['/a/', '/b/']), root('TypeScript', ['/typescript/a/', '/typescript/b/'])],
 };
+// getPageTree() URLs carry no trailing slash; the TypeScript root starts with its index page.
+const bare: PageTree.Root = {
+	name: 'Docs',
+	children: [root('Go', ['/', '/a', '/b']), root('TypeScript', ['/typescript', '/typescript/a'])],
+};
+const urls = (n: PageTree.Root | PageTree.Folder): string[] => JSON.stringify(n).match(/(?<="url":")[^"]+/g) ?? [];
 const one: PageTree.Root = { name: 'Docs', children: [page('/a/'), page('/b/')] };
 
 test('langOf reads the first path segment', () => {
@@ -24,10 +30,18 @@ test('langOf reads the first path segment', () => {
 });
 
 test('langRoot picks the language root folder', () => {
-	const ts = langRoot(two, 'typescript');
-	assert.ok(JSON.stringify(ts).includes('"url":"/typescript/a/"'));
-	assert.ok(!JSON.stringify(ts).includes('"url":"/a/"'));
-	assert.ok(!JSON.stringify(langRoot(two, 'go')).includes('/typescript/'));
+	assert.deepEqual(urls(langRoot(two, 'typescript')), ['/typescript/a/', '/typescript/b/']);
+	assert.deepEqual(urls(langRoot(two, 'go')), ['/a/', '/b/']);
+});
+
+test('langRoot matches URLs without a trailing slash', () => {
+	assert.deepEqual(urls(langRoot(bare, 'typescript')), ['/typescript', '/typescript/a']);
+	assert.deepEqual(urls(langRoot(bare, 'go')), ['/', '/a', '/b']);
+});
+
+test('a language without a root folder gets an empty folder', () => {
+	const goOnly: PageTree.Root = { name: 'Docs', children: [root('Go', ['/a'])] };
+	assert.deepEqual(langRoot(goOnly, 'typescript').children, []);
 });
 
 test('neighbours stop at the language edge', () => {
