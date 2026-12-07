@@ -17,7 +17,7 @@ export const getStaticPaths = pagePaths satisfies GetStaticPaths;
 
 const { page } = Astro.props;
 const { body: Content, toc } = await page.data.load();
-const tree = await source.serializePageTree(sidebarTree(page.url));
+const tree = await source.serializePageTree(sidebarTree(page.url, langOf(page.path)));
 
 const file = `src/content/docs/${page.path}`;
 const editUrl = `https://github.com/goptics/varmq/edit/main/docs/${file}`;

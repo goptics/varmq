@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { findNeighbour } from 'fumadocs-core/page-tree';
-import { langOf, langRoot } from './languages.ts';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { langOf, langRoot, languages } from './languages.ts';
 
 const page = (url: string): PageTree.Item => ({ type: 'page', name: url, url });
 const root = (name: string, urls: string[]): PageTree.Folder => ({
@@ -51,4 +53,29 @@ test('neighbours stop at the language edge', () => {
 
 test('a tree without root folders is returned as is', () => {
 	assert.equal(langRoot(one, 'go'), one);
+});
+
+test('languages are Go then TypeScript', () => {
+	assert.deepEqual(
+		languages.map((l) => l.id),
+		['go', 'typescript'],
+	);
+});
+
+// Every internal `](/...)` link in a TypeScript page resolves to a page of its own language or of Go.
+test('TypeScript page links resolve to a page', () => {
+	const docs = new URL('../content/docs/', import.meta.url).pathname;
+	const files = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.mdx') ? [join(dir, e.name)] : [],
+		);
+	const tsFiles = files(join(docs, 'typescript'));
+	assert.ok(tsFiles.length > 0, 'no TypeScript pages');
+	for (const file of tsFiles) {
+		for (const [, url] of readFileSync(file, 'utf8').matchAll(/\]\((\/[^)#\s]*)/g)) {
+			const path = url.replace(/^\/|\/$/g, '');
+			const base = path.startsWith('typescript/') ? '' : '(go)/';
+			assert.ok(existsSync(join(docs, base + path + '.mdx')), `${file}: ${url} has no page`);
+		}
+	}
 });

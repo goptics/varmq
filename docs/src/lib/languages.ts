@@ -8,12 +8,15 @@ export interface Language {
 	dir: string;
 }
 
-// ponytail: Go only until the TypeScript docs land.
-export const languages: Language[] = [{ id: 'go', title: 'Go', dir: '(go)' }];
+export const languages: Language[] = [
+	{ id: 'go', title: 'Go', dir: '(go)' },
+	{ id: 'typescript', title: 'TypeScript', dir: 'typescript' },
+];
 
 /** Language of a content path such as '(go)/start/introduction.mdx'. Unknown first segment -> 'go'. */
 export function langOf(path: string): LangId {
-	return path.split('/')[0] === 'typescript' ? 'typescript' : 'go';
+	const dir = path.split('/')[0];
+	return languages.find((l) => l.dir === dir)?.id ?? 'go';
 }
 
 const firstUrl = (nodes: PageTree.Node[]): string | undefined => {
@@ -23,8 +26,8 @@ const firstUrl = (nodes: PageTree.Node[]): string | undefined => {
 	}
 };
 
-// Languages served under a '/<id>' URL prefix. Go lives at '/'.
-const prefixed: LangId[] = ['typescript'];
+// Languages served under a '/<id>' URL prefix: all but the first, Go, which lives at '/'.
+const prefixed = languages.slice(1).map((l) => l.id);
 const under = (url: string | undefined, id: LangId) => url === `/${id}` || !!url?.startsWith(`/${id}/`);
 
 /**

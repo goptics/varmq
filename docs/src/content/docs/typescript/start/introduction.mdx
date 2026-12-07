@@ -1,0 +1,57 @@
+---
+title: What is VarMQ
+description: "What VarMQ for TypeScript is, what it ships, and what it needs to run."
+icon: CircleQuestionMark
+---
+
+VarMQ for TypeScript is a typed worker pool and message queue. It is the TypeScript port of Go [varmq](https://github.com/goptics/varmq) v1.11.0. The [Go docs](/start/introduction/) describe the original. It has in-memory, priority, persistent and distributed queues, topic fan-out, workflows, REST inspection and a hub client.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+```
+
+## What you get
+
+- ESM only. Node 22 or newer, or Bun 1.1 or newer. The package has no runtime dependencies.
+- A class-based, camelCase API. Promises and `AbortSignal` take the place of the blocking calls and contexts in Go.
+- No storage adapters ship with the package. Persistent and distributed queues take an adapter that you supply. See [persistence](/typescript/guides/persistence/).
+
+## Where to read next
+
+| Area | Page |
+| --- | --- |
+| Workers: plain, error, result; concurrency; strategies; lifecycle; waits | [Workers and queues](/typescript/guides/workers-and-queues/) |
+| In-memory FIFO and priority queues; `addAll` groups; job ids; topics | [Workers and queues](/typescript/guides/workers-and-queues/) |
+| Persistent and distributed queues, producers, remote jobs, cancel, queue pause | [Persistence](/typescript/guides/persistence/) |
+| Workflows: a DAG of tasks, undo, results between tasks | [Workflows](/typescript/guides/workflows/) |
+| REST API, inspection, instances, hub client, security | [Operations](/typescript/operations/operations/) |
+| Upgrading from 0.1.0 | [Migration](/typescript/reference/migration/) |
+| Go VarMQ v1.11.0 compared with the TypeScript port | [Parity](/typescript/reference/parity/) |
+
+## Delivery guarantees
+
+| Where | Guarantee | Notes |
+| --- | --- | --- |
+| In-memory queue | At most once | Jobs live in the process. They are lost if it exits. |
+| Persistent or distributed adapter | Set by the adapter | A faithful adapter redelivers a job whose consumer dies or whose ack is lost. That is at least once. Make handlers safe to run twice. |
+| `add` with a given `jobId` on an adapter | Stored once per id | Only caller-given ids are offered for dedup. The job can still run twice. |
+| Topic | At most once, per subscription | Each subscribed worker gets every payload published after it subscribed. |
+
+Cancel is cooperative. A running job stops only if its handler watches `job.signal`. Nothing retries a failed job.
+
+## Runtime notes
+
+- Handlers must be async to keep the process responsive. A synchronous CPU-bound handler blocks the event loop until it returns. That stalls REST, instance reporting and hub heartbeats. Run CPU-heavy work in a `worker_threads` Worker and `await` it.
+- In-memory facades are synchronous (`add`, `len`). Durable facades are async (`add`, `len()`, `purge()`, `close()`, `pause()`).
+- `worker.numPending` is a synchronous hint. `await worker.numPendingExact()` reads storage.
+- The REST API has no authentication. Read [security](/typescript/operations/operations/#security) before you expose it.
+
+Next: [install VarMQ](/typescript/start/installation/), then run the [quick start](/typescript/start/quick-start/).

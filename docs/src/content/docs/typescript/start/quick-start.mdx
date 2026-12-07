@@ -1,0 +1,56 @@
+---
+title: Quick start
+description: "Run your first VarMQ worker in TypeScript."
+icon: Rocket
+---
+
+This program creates a worker, binds a queue to it and adds two jobs.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+// Plain worker: the handler runs once per job; a throw fails the job.
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+```
+
+## What each part does
+
+- `new Worker<string>(handler)` makes a worker. The handler runs once for each job. If the handler throws, the job fails.
+- `worker.bindQueue()` returns an in-memory queue.
+- `queue.add()` is synchronous. It returns a job handle, or `null` if the queue refused the job.
+- `worker.wait()` resolves when nothing is pending and nothing runs.
+
+## Run the examples
+
+The package source has one example for each feature. The test suite runs every one. Run an example from a clone after `npm run build`.
+
+```sh
+node --experimental-strip-types --no-warnings examples/basic.ts   # Node >= 22.18 needs no flag
+bun examples/basic.ts
+```
+
+| File | Shows |
+| --- | --- |
+| `basic.ts` | plain, error and result workers |
+| `priority.ts` | priority queue ordering |
+| `groups.ts` | `addAll`, `results()`, `errs()` |
+| `topic.ts` | fan-out to two workers |
+| `multi-queue.ts` | one worker, several queues, strategy |
+| `lifecycle.ts` | pause, resume, tune, queue pause, stop |
+| `persistent.ts` | durable queue over an adapter, exact pending count |
+| `remote-job.ts` | producer and consumer on shared storage, `openResultJob` |
+| `cancel.ts` | in-memory and durable cancel |
+| `workflow.ts` | DAG with results passed between tasks |
+| `rest.ts` | REST API through `nodeListener` |
+| `instances.ts` | instance records through an `InstanceRegistry` |
+| `hub.ts` | `HubClient` against a minimal hub |
+
+The files are in [`examples/`](https://github.com/goptics/varmq/tree/main/typescript/examples) in the repository.
+
+Next: read [workers and queues](/typescript/guides/workers-and-queues/).

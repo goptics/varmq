@@ -1,0 +1,25 @@
+---
+title: Installation
+description: "Add VarMQ to a Node or Bun project."
+icon: Wrench
+---
+
+Install the package from npm.
+
+```sh
+npm install @goptics/varmq
+```
+
+## Requirements
+
+- Node 22 or newer, or Bun 1.1 or newer.
+- ESM only. Import from `@goptics/varmq`.
+- No runtime dependencies.
+
+Everything the package exports comes from `@goptics/varmq`.
+
+## Type declarations
+
+The declaration file `dist/http/node.d.ts` imports `node:http`. To type-check a project that uses VarMQ, install `@types/node` for Node or `bun-types` for Bun. Without them the compiler reports TS2307.
+
+Next: run the [quick start](/typescript/start/quick-start/).
