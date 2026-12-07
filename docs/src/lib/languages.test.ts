@@ -4,7 +4,7 @@ import type * as PageTree from 'fumadocs-core/page-tree';
 import { findNeighbour } from 'fumadocs-core/page-tree';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { langOf, langRoot, languages } from './languages.ts';
+import { langOf, langRoot, languages, languageTabs, llmsBody } from './languages.ts';
 
 const page = (url: string): PageTree.Item => ({ type: 'page', name: url, url });
 const root = (name: string, urls: string[]): PageTree.Folder => ({
@@ -78,4 +78,51 @@ test('TypeScript page links resolve to a page', () => {
 			assert.ok(existsSync(join(docs, base + path + '.mdx')), `${file}: ${url} has no page`);
 		}
 	}
+});
+
+const pages = [
+	{ url: '/', path: '(go)/index.mdx' },
+	{ url: '/start/introduction', path: '(go)/start/introduction.mdx' },
+	{ url: '/typescript', path: 'typescript/index.mdx' },
+	{ url: '/typescript/start/introduction', path: 'typescript/start/introduction.mdx' },
+];
+const tabTree: PageTree.Root = {
+	name: 'Docs',
+	children: [root('Go', ['/start/introduction', '/']), root('TypeScript', ['/typescript/start/introduction', '/typescript'])],
+};
+
+test('languageTabs: first sidebar page with a slash, own URLs without one', () => {
+	const [go, ts] = languageTabs(tabTree, pages);
+	assert.equal(go.id, 'go');
+	assert.equal(go.url, '/start/introduction/');
+	assert.equal(ts.url, '/typescript/start/introduction/');
+	assert.deepEqual(go.urls, ['/', '/start/introduction']);
+	assert.deepEqual(ts.urls, ['/typescript', '/typescript/start/introduction']);
+	assert.ok(!go.urls.some((u) => u.startsWith('/typescript')));
+	for (const u of [...go.urls, ...ts.urls]) assert.ok(u === '/' || !u.endsWith('/'), u);
+});
+
+test('every language has a monochrome icon', () => {
+	for (const l of languages) {
+		assert.match(l.icon, /^<svg /);
+		assert.ok(l.icon.includes('currentColor'), l.id);
+		assert.ok(!/#[0-9a-f]{3,6}/i.test(l.icon), `${l.id}: raw hex`);
+	}
+});
+
+test('llmsBody: one section per language, lines sorted, TypeScript page only under TypeScript', () => {
+	const body = llmsBody([
+		{ title: 'Queues', description: 'q', url: '/guides/queues', lang: 'go' },
+		{ title: 'Basics', description: 'b', url: '/typescript/start/basics', lang: 'typescript' },
+		{ title: 'Alpha', url: '/a', lang: 'go' },
+	]);
+	assert.equal(body.match(/^## Go$/gm)?.length, 1);
+	assert.equal(body.match(/^## TypeScript$/gm)?.length, 1);
+	const go = body.indexOf('## Go');
+	const ts = body.indexOf('## TypeScript');
+	assert.ok(go < ts);
+	assert.ok(body.indexOf('Basics') > ts);
+	assert.ok(body.indexOf('Queues') < ts && body.indexOf('Alpha') < body.indexOf('Queues'));
+	assert.ok(body.includes('- [Basics](https://varmq.goptics.org/typescript/start/basics.md): b'));
+	assert.ok(!body.includes('## Docs'));
 });

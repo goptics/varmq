@@ -187,6 +187,18 @@
    panels, amber and --tk-* stay. Floors: lib/tokens.test.ts; values and ratios: docs/DESIGN.md, "Languages".
    Must stay last: equal specificity with the theme blocks above, so order decides. */
 
+/* Each language's own accent, readable on any page: the language switch marks every option with its own. Equal to the
+   language's --brand below (lib/tokens.test.ts checks). Lower specificity than the blocks, so no clash. */
+:root {
+	--lang-go: #0093b8;
+	--lang-typescript: #3178c6;
+}
+
+:root[data-theme='dark'] {
+	--lang-go: #00add8;
+	--lang-typescript: #6fb0f5;
+}
+
 /* Go: the official Go cyan, #00add8, hue 224. */
 :root[data-lang='go'] {
 	--paper: #e8f8ff;

@@ -93,3 +93,19 @@ for (const lang of [undefined, ...declared]) {
 		});
 	}
 }
+
+// The language switch marks each option with its own accent (--lang-<id>), whatever the page's language.
+for (const theme of ['light', 'dark']) {
+	test(`${theme}: --lang-* equal each --brand and read on every language's chrome`, () => {
+		const th: Ctx = theme === 'dark' ? { 'data-theme': 'dark' } : {};
+		for (const { id } of languages) {
+			const mark = token(`--lang-${id}`, th);
+			assert.equal(mark, token('--brand', { ...th, 'data-lang': id }), `--lang-${id} drifted from --brand`);
+			for (const page of declared) {
+				const chrome = rgb(token('--chrome', { ...th, 'data-lang': page }));
+				const got = ratio(rgb(mark), chrome);
+				assert.ok(got >= 3, `--lang-${id} on ${page} chrome: ${got.toFixed(2)} < 3`);
+			}
+		}
+	});
+}

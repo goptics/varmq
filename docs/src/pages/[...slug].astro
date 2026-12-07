@@ -11,13 +11,15 @@ import Pagination from '../components/shell/Pagination.astro';
 import { Docs } from '../components/fd/docs';
 import { mdxComponents } from '../components/fd/mdx';
 import { pagePaths, sidebarTree, source } from '../lib/source';
-import { langOf } from '../lib/languages';
+import { langOf, languageTabs } from '../lib/languages';
 
 export const getStaticPaths = pagePaths satisfies GetStaticPaths;
 
 const { page } = Astro.props;
 const { body: Content, toc } = await page.data.load();
-const tree = await source.serializePageTree(sidebarTree(page.url, langOf(page.path)));
+const lang = langOf(page.path);
+const tree = await source.serializePageTree(sidebarTree(page.url, lang));
+const tabs = languageTabs(source.getPageTree(), source.getPages());
 
 const file = `src/content/docs/${page.path}`;
 const editUrl = `https://github.com/goptics/varmq/edit/main/docs/${file}`;
@@ -29,8 +31,8 @@ try {
 } catch {}
 ---
 
-<Base title={page.data.title} description={page.data.description} lang={langOf(page.path)}>
-	<Docs client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} toc={toc}>
+<Base title={page.data.title} description={page.data.description} lang={lang}>
+	<Docs client:load pathname={Astro.url.pathname} params={Astro.params} lang={lang} tabs={tabs} tree={tree} toc={toc}>
 		<PageTitle url={page.url} title={page.data.title} />
 		<div class="prose doc-body">
 			<Content components={{ ...mdxComponents, pre: CodeFrame }} />

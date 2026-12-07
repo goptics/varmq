@@ -4,6 +4,7 @@
 
 ### 📚 Documentation
 
+- Docs site: language switch (Go, TypeScript) at the top of the sidebar and its phone drawer; TypeScript pages take TypeScript blue (`#3178c6`). Search shows only the open page's language; `llms.txt` has a section per language.
 - Docs site: Go pages in a `(go)` language root, URLs unchanged. Go docs pages take Go cyan (`#00add8`) as accent, the logo too; `/` and 404 stay green. Search results name the language ("Docs > Go > ...").
 
 ## [v1.11.0] (2026-12-02)
