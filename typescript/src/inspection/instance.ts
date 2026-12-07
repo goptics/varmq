@@ -44,6 +44,75 @@ export function instanceRecord(): InstanceRecord {
   return { id: instanceId, host, pid: process.pid, version, startedAt: processStart, intervalMs: 0, workers }
 }
 
+/**
+ * r as the JSON storage keeps (spec redis-storage.md 8.2): snake_case keys in Go's
+ * contract.InstanceRecord order, owners only when non-empty, never beat_at or lost.
+ * workers and queue_ids are arrays, never null.
+ */
+export function encodeInstanceRecord(r: InstanceRecord): string {
+  const o: Record<string, unknown> = {
+    id: r.id,
+    host: r.host,
+    pid: r.pid,
+    version: r.version,
+    started_at: r.startedAt,
+    interval_ms: r.intervalMs,
+    workers: (r.workers ?? []).map((w) => ({
+      name: w.name,
+      status: w.status,
+      concurrency: w.concurrency,
+      num_processing: w.numProcessing,
+      num_idle_workers: w.numIdleWorkers,
+      completed: w.completed,
+      successful: w.successful,
+      failed: w.failed,
+      queue_ids: w.queueIds ?? [],
+    })),
+  }
+  if (r.owners && r.owners.length > 0) o.owners = r.owners
+  return JSON.stringify(o)
+}
+
+type JsonObject = Record<string, unknown>
+const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === "string" ? v : "")
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [])
+
+/**
+ * Parses a stored instance record (snake_case, as encodeInstanceRecord writes). Throws on
+ * invalid JSON or a non-object. Unknown fields are ignored; a missing or mistyped field reads
+ * as its zero value (absent counters of a 1.1.0 writer are 0), null arrays as []. beat_at and
+ * lost are not read: the reader sets them from the storage clock.
+ */
+export function decodeInstanceRecord(json: string): InstanceRecord {
+  const o: unknown = JSON.parse(json)
+  if (!isObject(o)) throw new Error("varmq: instance record is not a JSON object")
+  const workers: InstanceWorker[] = (Array.isArray(o.workers) ? o.workers : []).filter(isObject).map((w) => ({
+    name: str(w.name),
+    status: str(w.status),
+    concurrency: num(w.concurrency),
+    numProcessing: num(w.num_processing),
+    numIdleWorkers: num(w.num_idle_workers),
+    completed: num(w.completed),
+    successful: num(w.successful),
+    failed: num(w.failed),
+    queueIds: strs(w.queue_ids),
+  }))
+  const r: InstanceRecord = {
+    id: str(o.id),
+    host: str(o.host),
+    pid: num(o.pid),
+    version: str(o.version),
+    startedAt: num(o.started_at),
+    intervalMs: num(o.interval_ms),
+    workers,
+  }
+  const owners = strs(o.owners)
+  if (owners.length > 0) r.owners = owners
+  return r
+}
+
 let source: (() => InstanceRecord) | null = instanceRecord
 
 /** Replaces what instanceSnapshot describes; null means no source. Returns the previous one so a test can restore it. */

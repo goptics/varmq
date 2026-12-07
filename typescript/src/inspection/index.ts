@@ -31,5 +31,7 @@ export {
   instanceSnapshot,
   instanceChanged,
   reportInstances,
+  encodeInstanceRecord,
+  decodeInstanceRecord,
 } from "./instance.ts"
 export type { ReportInstancesOptions } from "./instance.ts"

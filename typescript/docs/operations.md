@@ -62,7 +62,7 @@ Raw-target prefix protection:
 
 ## Instances
 
-Every process has an instance id (`getInstanceId()`, `setInstanceId(id)`: 1 to 128 bytes, no control characters). `reportInstances(registry, intervalMs, { signal })` writes this process's `InstanceRecord` (id, host, pid, version, workers) to an `InstanceRegistry` at once, every interval, and on every worker lifecycle change, until the signal aborts. Abort removes the record. A reader marks a record `lost` after 3 intervals without a beat.
+Every process has an instance id (`getInstanceId()`, `setInstanceId(id)`: 1 to 128 bytes, no control characters). `reportInstances(registry, intervalMs, { signal })` writes this process's `InstanceRecord` (id, host, pid, version, workers) to an `InstanceRegistry` at once, every interval, and on every worker lifecycle change, until the signal aborts. Abort removes the record. A reader marks a record `lost` after 3 intervals without a beat. A registry that stores records as JSON uses `encodeInstanceRecord(r)` and `decodeInstanceRecord(json)`: the snake_case form Go writes (spec redis-storage.md 8.2), so Go and TypeScript processes read each other's records.
 
 ```ts
 // An InstanceRegistry is optional on shared storage: it keeps one record per

@@ -15,6 +15,8 @@ import {
   setInstanceSource,
   varmqVersion,
   workerRegistry,
+  encodeInstanceRecord,
+  decodeInstanceRecord,
 } from "../../src/inspection/index.ts"
 import type { InstanceRecord, InstanceRegistry, InstanceWorker, JobRecord, QueueStats } from "../../src/inspection/index.ts"
 import { Deferred, MockPersistentQueue, eventually, projectRoot, sleep } from "../helpers.ts"
@@ -514,5 +516,58 @@ describe("worker lifecycle reports (Go TestLifecycleReportsAtOnce)", () => {
     await reg.next()
     assert.equal(reg.records.shift()!.workers.length, 0, "left, reported at once")
     await r.stop()
+  })
+})
+
+describe("instance record storage JSON (Go contract.InstanceRecord, spec 8.2)", () => {
+  const worker: InstanceWorker = {
+    name: "w",
+    status: "Running",
+    concurrency: 4,
+    numProcessing: 1,
+    numIdleWorkers: 3,
+    completed: 5,
+    successful: 4,
+    failed: 1,
+    queueIds: ["redisq:fifo:q"],
+  }
+  const base: InstanceRecord = { id: "pod-1", host: "h", pid: 7, version: "0.1.0", startedAt: 1000, intervalMs: 5000, workers: [worker] }
+
+  test("encodes snake_case in Go struct order; no beat_at or lost; owners only when non-empty", () => {
+    const want =
+      '{"id":"pod-1","host":"h","pid":7,"version":"0.1.0","started_at":1000,"interval_ms":5000,' +
+      '"workers":[{"name":"w","status":"Running","concurrency":4,"num_processing":1,"num_idle_workers":3,' +
+      '"completed":5,"successful":4,"failed":1,"queue_ids":["redisq:fifo:q"]}]}'
+    assert.equal(encodeInstanceRecord({ ...base, beatAt: 9, lost: true, owners: [] }), want)
+    assert.equal(encodeInstanceRecord({ ...base, owners: ["o1"] }), want.slice(0, -1) + ',"owners":["o1"]}')
+    assert.equal(
+      encodeInstanceRecord({ ...base, workers: [] }),
+      '{"id":"pod-1","host":"h","pid":7,"version":"0.1.0","started_at":1000,"interval_ms":5000,"workers":[]}',
+    )
+  })
+
+  test("decodes what it encodes", () => {
+    const r = { ...base, owners: ["o1", "o2"] }
+    assert.deepEqual(decodeInstanceRecord(encodeInstanceRecord(r)), r)
+    assert.deepEqual(decodeInstanceRecord(encodeInstanceRecord(base)), base)
+  })
+
+  test("decodes an older or foreign writer: absent counters are 0, null arrays [], unknown fields and beat_at ignored", () => {
+    const r = decodeInstanceRecord(
+      '{"id":"go-1","host":"h","pid":1,"version":"v1.11.0","started_at":5,"beat_at":99,"lost":true,"interval_ms":1000,"extra":1,' +
+        '"workers":[{"name":"a","status":"Idle","concurrency":1,"num_processing":0,"num_idle_workers":1,"queue_ids":null}],"owners":null}',
+    )
+    assert.deepEqual(r, {
+      id: "go-1",
+      host: "h",
+      pid: 1,
+      version: "v1.11.0",
+      startedAt: 5,
+      intervalMs: 1000,
+      workers: [{ name: "a", status: "Idle", concurrency: 1, numProcessing: 0, numIdleWorkers: 1, completed: 0, successful: 0, failed: 0, queueIds: [] }],
+    })
+    assert.deepEqual(decodeInstanceRecord('{"id":"x","workers":null}').workers, [])
+    assert.throws(() => decodeInstanceRecord("[]"), /not a JSON object/)
+    assert.throws(() => decodeInstanceRecord("{bad"))
   })
 })
