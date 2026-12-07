@@ -76,14 +76,21 @@ export function encodeInstanceRecord(r: InstanceRecord): string {
 type JsonObject = Record<string, unknown>
 const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === "string" ? v : "")
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+// Go decodes into int/int64: absent or null is 0, a non-integer fails the record.
+const int = (v: unknown, field: string): number => {
+  if (v == null) return 0
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new Error(`varmq: instance record: ${field} is not an integer`)
+  return v
+}
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [])
 
 /**
  * Parses a stored instance record (snake_case, as encodeInstanceRecord writes). Throws on
- * invalid JSON or a non-object. Unknown fields are ignored; a missing or mistyped field reads
- * as its zero value (absent counters of a 1.1.0 writer are 0), null arrays as []. beat_at and
- * lost are not read: the reader sets them from the storage clock.
+ * invalid JSON, a non-object, or an integer field that is not an integer: Go's decode fails
+ * there and its Instances() skips the record, so a caller listing records skips it too.
+ * Unknown fields are ignored; a missing or null integer reads 0 (absent counters of a 1.1.0
+ * writer), a missing or mistyped string "", null arrays []. beat_at and lost are not read:
+ * the reader sets them from the storage clock.
  */
 export function decodeInstanceRecord(json: string): InstanceRecord {
   const o: unknown = JSON.parse(json)
@@ -91,21 +98,21 @@ export function decodeInstanceRecord(json: string): InstanceRecord {
   const workers: InstanceWorker[] = (Array.isArray(o.workers) ? o.workers : []).filter(isObject).map((w) => ({
     name: str(w.name),
     status: str(w.status),
-    concurrency: num(w.concurrency),
-    numProcessing: num(w.num_processing),
-    numIdleWorkers: num(w.num_idle_workers),
-    completed: num(w.completed),
-    successful: num(w.successful),
-    failed: num(w.failed),
+    concurrency: int(w.concurrency, "concurrency"),
+    numProcessing: int(w.num_processing, "num_processing"),
+    numIdleWorkers: int(w.num_idle_workers, "num_idle_workers"),
+    completed: int(w.completed, "completed"),
+    successful: int(w.successful, "successful"),
+    failed: int(w.failed, "failed"),
     queueIds: strs(w.queue_ids),
   }))
   const r: InstanceRecord = {
     id: str(o.id),
     host: str(o.host),
-    pid: num(o.pid),
+    pid: int(o.pid, "pid"),
     version: str(o.version),
-    startedAt: num(o.started_at),
-    intervalMs: num(o.interval_ms),
+    startedAt: int(o.started_at, "started_at"),
+    intervalMs: int(o.interval_ms, "interval_ms"),
     workers,
   }
   const owners = strs(o.owners)

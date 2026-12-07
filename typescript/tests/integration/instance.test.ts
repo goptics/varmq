@@ -570,4 +570,11 @@ describe("instance record storage JSON (Go contract.InstanceRecord, spec 8.2)", 
     assert.throws(() => decodeInstanceRecord("[]"), /not a JSON object/)
     assert.throws(() => decodeInstanceRecord("{bad"))
   })
+
+  test("decode throws on a non-integer integer field, as Go's decode fails and Instances() skips", () => {
+    assert.equal(decodeInstanceRecord('{"id":"x","pid":null,"started_at":null}').pid, 0)
+    for (const bad of ['{"pid":1.5}', '{"started_at":"5"}', '{"interval_ms":true}', '{"workers":[{"failed":0.5}]}', '{"workers":[{"concurrency":"4"}]}']) {
+      assert.throws(() => decodeInstanceRecord(bad), /is not an integer/, bad)
+    }
+  })
 })
