@@ -26,6 +26,16 @@ export function withSlash(url: string): string {
 }
 
 /**
+ * The tree's top-level nodes. A `root: true` meta.json (`(go)/`) wraps its pages in one root folder; the sidebar shows
+ * that folder's pages without the wrapper.
+ * ponytail: one root folder only. A second language root needs a switch, not this unwrap.
+ */
+function topNodes(tree: PageTree.Root): PageTree.Node[] {
+	const [only] = tree.children;
+	return tree.children.length === 1 && only.type === 'folder' && only.root ? only.children : tree.children;
+}
+
+/**
  * The sidebar, with a page's `sidebar.label` in its frontmatter in place of its title where it has one. The folder of
  * the `current` page starts open: Fumadocs cannot find it, since the tree's URLs end with a slash and it drops the slash
  * from the page's address before it compares them.
@@ -45,7 +55,7 @@ export function sidebarTree(current?: string): PageTree.Root {
 			const children = relabel(node.children);
 			return { ...node, children, defaultOpen: children.some((c) => c.type === 'page' && c.url === `${current}/`) };
 		});
-	return { ...tree, children: relabel(tree.children) };
+	return { ...tree, children: relabel(topNodes(tree)) };
 }
 
 /**
@@ -69,5 +79,5 @@ export function banner(url: string): { id: string; label: string } {
 			}
 		}
 	};
-	return find(source.getPageTree().children, '') ?? { id: 'DOCS', label: '' };
+	return find(topNodes(source.getPageTree()), '') ?? { id: 'DOCS', label: '' };
 }

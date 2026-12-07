@@ -20,7 +20,7 @@ export function Docs({ tree, toc, logo, children, ...props }: DocsProps) {
 	const data = useFumadocsLoader({ tree });
 	return (
 		<Provider {...props}>
-			<DocsLayout {...baseOptions(logo)} tree={data.tree}>
+			<DocsLayout {...baseOptions(logo)} tree={data.tree} tabs={false}>
 				<DocsPage toc={toc} footer={{ enabled: false }} breadcrumb={{ enabled: false }}>
 					{children}
 				</DocsPage>

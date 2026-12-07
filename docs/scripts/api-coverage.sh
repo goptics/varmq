@@ -13,7 +13,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 cd "$(git rev-parse --show-toplevel)"
 
 pkg=github.com/goptics/varmq
-docs=docs/src/content/docs
+docs="docs/src/content/docs/(go)"
 
 # One "name<TAB>label" line per exported identifier, read from `go doc -all`:
 # funcs, types, single const/var lines, every name in a const or var group
