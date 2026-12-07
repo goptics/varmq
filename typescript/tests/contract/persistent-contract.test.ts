@@ -25,6 +25,23 @@ persistentContract("MockPersistentQueue", () => {
   }
 })
 
+// len() counting waiting items only, as Go redisq does: the suite must pass both choices.
+persistentContract("MockPersistentQueue, len() waiting only", () => {
+  const queue = new MockPersistentQueue()
+  queue.len = () => Promise.resolve(queue.items.length)
+  return {
+    queue,
+    store: (payload, id) => queue.enqueue(payload, id),
+    redeliver: (ackId) => queue.redeliver(ackId),
+    refuseAcks: (refused) => {
+      queue.failAcks = refused
+    },
+    refuseRejects: (refused) => {
+      queue.failRejects = refused
+    },
+  }
+})
+
 persistentContract("MockPersistentPriorityQueue", () => {
   const queue = new MockPersistentPriorityQueue()
   return {
