@@ -1,0 +1,112 @@
+---
+title: Jobs
+description: "What a job is, the handle add returns, job ids and statuses, and how to close, cancel or wait on a job."
+---
+
+A job is one unit of work: your data, an optional id, and a status that changes as the worker runs it. You never build one yourself. `queue.add()` creates it, puts it in the queue and gives you a handle.
+
+## Two views of a job
+
+The handler and the code that called `add` see different things.
+
+**The handler gets a `Job<T>`.** It has these members: `id`, `data`, `status`, `isClosed`, `signal`, `close()`, `cancel()` and `wait()`. `signal` is an `AbortSignal`. It aborts when someone [cancels the job](#cancelling-a-job) while it runs, and when the job ends.
+
+**The caller gets a handle.** `add` returns the handle, or `null` when the queue did not take the job:
+
+```ts
+const job = queue.add("resize photo")
+if (job === null) {
+  // the queue refused the job
+}
+```
+
+`add` returns `null` when the queue is full or closed, or when a job with the same id is still waiting in the queue. Check for `null` before you use the handle.
+
+With a plain worker the handle is a `Job<T>`. The other two worker types add one method that returns the outcome:
+
+| Worker | `add` returns | Extra method |
+| --- | --- | --- |
+| `Worker<T>` | `Job<T>` | none |
+| `ErrWorker<T>` | `ErrJob<T>` | `err(): Promise<Error \| null>` |
+| `ResultWorker<T, R>` | `ResultJob<T, R>` | `result(): Promise<R>` |
+
+`err()` and `result()` wait until the job is closed. `err()` resolves with the handler's error, or `null` on success. `result()` resolves with the handler's return value and rejects with its error. The handle that a `ResultWorker` queue returns is also awaitable: `await job` gives the same value as `await job.result()`. For a job that was closed by hand before it ran, `err()` resolves with `null` and `result()` resolves with `undefined`. [Worker types](/typescript/guides/worker-types/) shows the three workers side by side.
+
+## Job ids
+
+A job has no id unless you give it one. `id` is an empty string by default.
+
+- `jobId` in the `add` options sets the id of one job: `queue.add(data, { jobId: "job-1" })`.
+- The `jobIdGenerator` worker option sets a function that makes ids for jobs added without one. `setDefaultJobIdGenerator` sets it for the whole process.
+
+An in-memory queue refuses a second `add` with an id that a waiting job holds. Only a caller-given id is offered for dedup. A generated id names the job but is never offered for dedup. Ids that start with `wf:` belong to workflow tasks, and a plain `add` with one is refused. [Job ids](/typescript/guides/job-ids/) covers when an id is free again and the `g:` prefix of `addAll` members.
+
+## Job status
+
+`status` on a handle returns one of five strings:
+
+| Status | Meaning |
+| --- | --- |
+| `Created` | The job exists but `add` has not stored it yet. A handle that `add` returned is past this. |
+| `Queued` | The job is waiting. It may be in the queue, in a batch a worker took but has not started, or parked by a [pause or stop](/typescript/concepts/lifecycle/#what-happens-to-jobs). |
+| `Processing` | The handler is running it. |
+| `Finished` | The handler returned. |
+| `Closed` | The job is complete: it ran, or it was closed before it could. |
+
+`Finished` is short-lived. As soon as the handler returns, the worker closes the job to release anyone waiting on it. By the time `wait()` resolves, the status is `Closed` and `isClosed` is `true`. So `Closed` does not tell you whether the job ran. Record that in your own handler if it matters.
+
+## Closing a queued job
+
+`close()` ends a job that has not started. It only marks the job closed. The job stays in the queue storage until the worker reaches it and skips it, so your handler never sees it. Closing also releases `wait()` at once.
+
+`close()` returns `true` when this call closed the job and `false` when the job was already closed. It throws `JobProcessingError` while the job is running. To stop a running job, [cancel it](#cancelling-a-job). On an in-memory queue `close()` is synchronous. On adapter storage it settles with the adapter, so it returns a `Promise<boolean>`: await it to see a refused settlement.
+
+## Cancelling a job
+
+`cancel()` stops a job, whether it waits or runs. It returns a promise.
+
+- **A job that has not started** is closed and never runs. On an error or result handle, `err()` resolves with a `JobCancelledError`, and `result()` rejects with it.
+- **A running job** has its `signal` aborted. VarMQ cannot stop your function, so the handler must watch `job.signal` and return.
+- **A running job that then fails** ends cancelled, and `err()` resolves with a `JobCancelledError`. If it returns without an error, it ends as usual.
+- **A job that has ended** rejects with `JobAlreadyClosedError`.
+
+```ts
+import { ErrWorker, JobCancelledError } from "@goptics/varmq"
+
+// The handler watches job.signal; cancel() aborts it.
+const worker = new ErrWorker<string>(async (job) => {
+  await new Promise((_, reject) => job.signal.addEventListener("abort", () => reject(new JobCancelledError())))
+  return null
+})
+const job = worker.bindQueue().add("work")!
+await new Promise((resolve) => setTimeout(resolve, 10)) // let the handler start
+await job.cancel()
+console.log(`memory: ${((await job.err()) as Error).constructor.name}`)
+```
+
+On adapter storage, `cancel()` reaches a job that has an id in whichever process holds it. It rejects with `CancelUnsupportedError` when the storage cannot cancel or the job has no id. [Persistence overview](/typescript/persistence/overview/) covers cancel on shared storage. [Cancellation and AbortSignal](/typescript/guides/context/) covers `signal`.
+
+## Jobs in other processes
+
+On adapter storage, another process can run the job. The handle that `add` returns can still learn how the job ended, if the job has an id and the adapter reports outcomes. A producer queue that has no worker gives the same handles, and `openJob`, `openErrJob` and `openResultJob` open a handle from a job id. [Persistence overview](/typescript/persistence/overview/) covers remote jobs and the errors they raise.
+
+## Waiting on a job
+
+`wait()` resolves when the job is closed, whether it ran, was purged or you closed it. If that has already happened, it resolves at once. It takes `{ signal }` to give up early, and then rejects with the signal's reason. Inside a handler, `wait()` resolves only after the handler returns, so do not await it there.
+
+To wait for everything a worker has queued instead of one job, see [waiting](/typescript/guides/waiting/).
+
+## Differences from Go
+
+- `add` returns the handle or `null`. Go returns the handle and a `bool`.
+- The handler gets `job.signal`, an `AbortSignal`. Go gives the handler `Context()`.
+- `wait({ signal })` replaces `WaitContext(ctx)`.
+- `close()` and `cancel()` are in the handle. `cancel()` always returns a promise. On adapter storage `close()` returns one too.
+- The handle of a result worker is awaitable.
+- On adapter storage an enqueue failure rejects out of `add()`. Go returns `false`.
+- A refused cancelled finish leaves the job closed and does not restore the ack.
+- A remote result is limited to 64 KiB of UTF-8 bytes of `JSON.stringify`. See [Differences from Go](/typescript/reference/parity/#documented-differences).
+
+The Go page is [Jobs](/concepts/jobs/).
+
+Next: [Worker lifecycle](/typescript/concepts/lifecycle/).

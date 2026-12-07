@@ -1,0 +1,103 @@
+---
+title: Worker types
+description: "Worker, ErrWorker and ResultWorker compared: what the handler returns, what add gives back, and which queues each can bind."
+---
+
+VarMQ has three worker classes. Your handler receives a `Job<T>`, where `T` is the type of the data you pass to `add`. The classes differ in what the handler returns. That decides what `add` hands back, and how you find out what happened to a job. [Workers and queues](/typescript/concepts/workers-and-queues/) explains what a worker is.
+
+| Class | Your handler | `add` returns | Read the outcome with |
+| --- | --- | --- | --- |
+| `Worker<T>` | returns nothing; throw to fail | `QueuedJob<T>` or `null` | nothing to read |
+| `ErrWorker<T>` | returns an `Error` to fail, `null` to pass | `QueuedErrJob<T>` or `null` | `err()` |
+| `ResultWorker<T, R>` | returns the result; throw to fail | `QueuedResultJob<T, R>` or `null` | `result()` |
+
+`R` is the type of the result. `add` returns `null` when the queue did not take the job. [Queues](/typescript/guides/queues/#capacity) covers that case. [Jobs](/typescript/concepts/jobs/) covers the handle.
+
+```ts
+import { ErrWorker, ResultWorker, Worker } from "@goptics/varmq"
+
+// Plain worker: the handler runs once per job; a throw fails the job.
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+
+// Error worker: return an Error to fail the job. The handle reports it.
+const errWorker = new ErrWorker<string>((job) => (job.data === "bad" ? new Error("bad input") : null))
+const errJob = errWorker.bindQueue().add("bad")
+console.log(`failed: ${(await errJob!.err())?.message}`)
+
+// Result worker: the handle resolves with the handler's return value.
+const resultWorker = new ResultWorker<number, number>((job) => job.data * 2)
+const resultJob = resultWorker.bindQueue().add(21)
+console.log(`doubled: ${await resultJob!.result()}`)
+
+console.log(`completed: ${worker.metrics.completed}`)
+```
+
+## A plain worker
+
+`Worker<T>` is for work that has nothing to report back. The handle lets you `wait()` for the job, read its status, close it while it waits or cancel it. It carries no outcome.
+
+A handler can be `async`. The worker waits for the returned promise. If the handler throws or rejects, the job counts as failed. The plain handle has no outcome, so the error goes to the worker's `errs()` stream and to the error handler only. [Errors](/typescript/guides/errors/) covers both.
+
+## An error worker
+
+`ErrWorker<T>` is for work that can fail in a way you want to read. The handler returns an `Error` to fail the job and `null` or `undefined` to pass it. The handler can also throw. A thrown error and a returned error reach the job the same way.
+
+`err()` on the handle resolves with the error, or `null` on success. The same error also reaches `errs()` and the error handler.
+
+## A result worker
+
+`ResultWorker<T, R>` is for work that produces a value. The handler returns `R`, or a promise of `R`. `result()` on the handle resolves with it. If the job failed, `result()` rejects with the error. `err()` is also there and resolves with the error or `null`.
+
+A `QueuedResultJob` is also awaitable. `await job` gives the same value as `await job.result()`.
+
+## What a handle has
+
+Every handle has `id`, `data`, `status`, `isClosed`, `signal`, `close()`, `cancel()` and `wait()`. The `ErrWorker` handle adds `err()`. The `ResultWorker` handle adds `err()` and `result()`.
+
+The job that your handler receives is a facade with the same members. It has `id`, `data`, `status`, `isClosed`, `signal`, `close()`, `cancel()` and `wait()`. Do not `await job.wait()` inside the handler. It resolves only after the handler returns.
+
+The types `Job<T>`, `ErrJob<T>` and `ResultJob<T, R>` describe these handles.
+
+## Which queues each worker can bind
+
+Each class has `bindQueue()` and `bindPriorityQueue()` for new in-memory queues. It also has `withQueue(storage)` and `withPriorityQueue(storage)` for your own storage. The queue type follows the worker type.
+
+| | `Worker<T>` | `ErrWorker<T>` | `ResultWorker<T, R>` |
+| --- | --- | --- | --- |
+| `bindQueue`, `withQueue` return | `Queue<T>` | `ErrQueue<T>` | `ResultQueue<T, R>` |
+| `bindPriorityQueue`, `withPriorityQueue` return | `PriorityQueue<T>` | `ErrPriorityQueue<T>` | `ResultPriorityQueue<T, R>` |
+| Durable storage through `withQueue` and `withPriorityQueue` | yes | yes | yes |
+| `withTopic` | yes | no | no |
+
+A topic needs a plain `Worker`. `withQueue` picks the facade by the storage you pass. In-memory storage gives the synchronous facades above. Storage that has `acknowledge` gives a `Persistent*` facade, where `add` is async. [Queues](/typescript/guides/queues/#sync-and-async-facades) lists the differences, and [persistence](/typescript/persistence/overview/) covers durable storage.
+
+## What follows the handler
+
+Each constructor takes a handler, then one optional argument. That argument is a number for the concurrency, or a `WorkerOptions` object.
+
+```ts
+const worker = new ResultWorker<string, number>((job) => job.data.length, 4)
+const parser = new ResultWorker<string, number>((job) => job.data.length, {
+  concurrency: 4,
+  name: "parser",
+  autoRun: false,
+})
+```
+
+A worker starts when you create it. `autoRun: false` keeps it `Initiated` until you call `start()`. [Configuration](/typescript/guides/configuration/#workeroptions) lists every option.
+
+## Differences from Go
+
+- Go has `NewWorker`, `NewErrWorker` and `NewResultWorker`. TypeScript has the classes `Worker`, `ErrWorker` and `ResultWorker`, and `new` replaces the constructor call.
+- A handler failure is a thrown `Error`, a rejected promise, or, for `ErrWorker`, a returned `Error`. There is no panic.
+- The options are one `WorkerOptions` object. There is no positional string for the name. Use the `name` option.
+- `add` returns the handle or `null`. Go returns the handle and a `bool`.
+- Waits take an `AbortSignal` in `{ signal }`. Go has `WaitContext`.
+
+The Go page is [Worker types](/guides/worker-types/).

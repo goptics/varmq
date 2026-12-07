@@ -1,0 +1,91 @@
+---
+title: Workers and queues
+description: "Bind queues to a worker, feed one worker from several queues, and why each queue handle has exactly one worker."
+---
+
+A worker runs jobs. A queue holds them until the worker has a free slot. To give a worker a queue, you ask the worker for one, and that binds the two.
+
+## Binding a queue
+
+`bindQueue()` creates an in-memory, first-in first-out queue, binds it to the worker and returns a `Queue<T>` handle. You add jobs through the handle. The worker takes them from there.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+}, 2)
+const queue = worker.bindQueue()
+queue.add("hello")
+```
+
+`bindQueue()` is one of several ways to bind a source to a worker:
+
+| Method | Binds |
+| --- | --- |
+| `bindQueue()` | a new in-memory FIFO queue |
+| `bindPriorityQueue()` | a new in-memory priority queue |
+| `withQueue(storage)`, `withPriorityQueue(storage)` | your own in-memory `IQueue` or `IPriorityQueue`, or an adapter that you supply |
+| `withTopic(topic)` | a subscription to a topic, which you publish to instead of adding |
+
+The storage you pass to `withQueue` decides the facade you get back. In-memory storage gives a synchronous facade. Adapter storage gives an async facade. [Queues](/typescript/guides/queues/) covers both.
+
+### Which queue to bind
+
+- **FIFO in-memory queue** (`bindQueue`): jobs leave the queue in the order you add them. The queue lives only while the process runs. See [Queues](/typescript/guides/queues/).
+- **Priority queue** (`bindPriorityQueue`): each job has a priority number, and a lower number runs first. See [Queues](/typescript/guides/queues/).
+- **Adapter storage** (`withQueue` with an adapter): jobs can survive a restart or be shared between processes, depending on the adapter. See [Persistence overview](/typescript/persistence/overview/).
+- **Topic** (`withTopic`): every subscribed worker gets its own job for each payload. See [Topics](/typescript/guides/topics/).
+
+A process that only adds jobs does not need a worker. The producer queues, such as `ProducerQueue`, wrap adapter storage with no worker bound to it. [Persistence overview](/typescript/persistence/overview/) covers them.
+
+## One worker, several queues
+
+A worker can have any number of queues and topics bound to it. They all feed the same pool, so the concurrency limit covers all of them together. With concurrency 1, one job runs at a time, from any of the queues.
+
+```ts
+// One worker can read from several queues. With one slot and the
+// round-robin strategy the sources take turns.
+const order: string[] = []
+const worker = new Worker<string>((job) => void order.push(job.data), {
+  concurrency: 1,
+  strategy: "round-robin",
+  autoRun: false,
+})
+const a = worker.bindQueue()
+const b = worker.bindQueue()
+a.add("a1")
+a.add("a2")
+b.add("b1")
+b.add("b2")
+
+worker.start()
+await worker.wait()
+console.log(`order: ${order.join(",")}`)
+```
+
+`autoRun: false` keeps the worker idle until `start()`, so all four jobs are queued before the first one is picked.
+
+When a slot frees up, the worker's strategy picks which source the next job comes from. The default strategy is `"priority"`. It takes the source with the lowest `QueueOptions.priority` number. Sources bound without that option tie, and a tie goes to the source bound first. The other strategies are `"round-robin"`, `"max-len"` and `"min-len"`. [Strategies](/typescript/guides/strategies/) covers them.
+
+With more than one source bound, the worker gives out jobs one at a time, so the strategy decides every single job. A worker with a single in-memory queue can give a slot several waiting jobs together. [How it works](/typescript/concepts/how-it-works/#batched-dispatch) explains.
+
+## A queue belongs to one worker
+
+Each queue handle belongs to the worker that created it. `queue.worker` returns that worker. Adding a job to a queue wakes only its own worker.
+
+To get jobs to more than one worker, use a different source:
+
+- **Every worker gets every job:** publish to a `Topic` and subscribe each worker with `withTopic`.
+- **Workers in several processes share the jobs:** bind each one to the same adapter storage with `withQueue`. The adapter decides how a job is handed out.
+
+## Differences from Go
+
+- The worker classes have the binder methods themselves. Overloads of `withQueue` and `withPriorityQueue` pick the facade from the storage you pass.
+- The concurrency and strategy go in one options object: `new Worker(handler, { concurrency, strategy })`. A plain number also works for the concurrency.
+- Queue ranking is `QueueOptions.priority` on the bind call. `withTopic` takes `TopicSubscribeOptions.priority`.
+- No storage adapters ship with the package.
+
+The Go page is [Workers and queues](/concepts/workers-and-queues/).
+
+Next: [jobs](/typescript/concepts/jobs/).

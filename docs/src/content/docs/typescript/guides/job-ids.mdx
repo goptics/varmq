@@ -1,0 +1,76 @@
+---
+title: Job IDs
+description: Give a job an id with the jobId option, an item id or a generator, and use ids to keep at most one waiting job per id in an in-memory queue.
+---
+
+A job can have an id. An id names the job, so you can find it later. A given id also stops a duplicate: an in-memory queue refuses a second job with the same id while the first one waits. [Jobs](/typescript/concepts/jobs/) explains the job itself.
+
+## Giving a job an id
+
+There are three ways to set an id.
+
+- Pass `{ jobId }` to `add`. For a priority queue it is the third argument: `add(data, priority, { jobId })`.
+- Set `id` on an item that you pass to `addAll`.
+- Set a generator. `jobIdGenerator` in `WorkerOptions` makes an id for each job added without one. `setDefaultJobIdGenerator(fn)` sets it for workers that you create after the call. Pass `null` to go back to no ids.
+
+```ts
+let n = 0
+const worker = new Worker<string>(() => {}, {
+  autoRun: false,
+  jobIdGenerator: () => `job-${++n}`,
+})
+const queue = worker.bindQueue()
+
+const given = queue.add("a", { jobId: "my-job" })
+const generated = queue.add("b")
+console.log(given?.id) // my-job
+console.log(generated?.id) // job-1
+```
+
+The default generator makes an empty id, so a job has no id unless you give one. A generator on shared storage must make ids that are unique across all processes.
+
+`addAll` adds the prefix `g:` to the ids of its members. Workflow tasks use ids with the prefix `wf:`, and a plain `add` with that prefix is refused. [Workflows](/typescript/guides/workflows/) covers those ids.
+
+## Where you see the id
+
+The handle that `add` returns has `id`. The job that your handler receives has `id` too. It is empty when the job has no id. Group results carry `jobId`. The REST API and the inspection records list jobs by id, and a job can be read or cancelled by its id. [REST API](/typescript/operations/rest-api/) covers the routes.
+
+On shared storage, an id also lets you open a handle in another process. `openJob`, `openErrJob` and `openResultJob(storage, id)` return a handle for a job that another process added. [Persistence](/typescript/persistence/overview/) covers that.
+
+## Deduplicating
+
+An id given by the caller is deduplicated. An id made by the generator is not.
+
+```ts
+const first = queue.add("a", { jobId: "my-job" })
+const second = queue.add("a", { jobId: "my-job" })
+console.log(second) // null: a job with this id already waits
+```
+
+`add` returns `null` for the second job. It does not run.
+
+### When an id is free
+
+An in-memory queue keeps the id while the job waits. The id is free again when a worker takes the job, or when the job is purged. A job that is already running does not block a new job with the same id. So `jobId` keeps at most one waiting job per id. It does not keep at most one running job per id.
+
+### What is checked
+
+- The check covers the queue where you add. Two queues can each hold a job with the same id.
+- A given id is checked. A generated id identifies the job but is never checked.
+- A job with no id is never checked.
+- `addAll` checks the item ids after the `g:` prefix is added.
+
+### Durable queues
+
+A durable queue offers a given id to the adapter as the dedup id: `enqueue(payload, id)`. The adapter decides. It resolves `false` when it already holds the id, and `add` resolves `null`. A generated id gives the adapter an empty dedup id, so it is never checked.
+
+A given id is also the job's watchable identity. Without an id, a durable `add` returns a detached handle that never learns the outcome. The job still runs. With an id, the handle ends with the outcome. A given id does not stop a job from running twice after a redelivery, so make handlers safe to run twice. [Persistence](/typescript/persistence/overview/) covers the guarantees.
+
+## Differences from Go
+
+- The id option is `{ jobId }` on `add`. Go has the `WithJobId` option.
+- Item ids in `addAll` get the prefix `g:`, and workflow task ids use `wf:`.
+- The default generator gives an empty id. A job has an id only when you give one or set a generator.
+- A durable `add` with no id resolves a detached handle. The outcome stays unknown to that handle.
+
+The Go page is [Job IDs](/guides/job-ids/).

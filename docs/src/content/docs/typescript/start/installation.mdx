@@ -4,22 +4,39 @@ description: "Add VarMQ to a Node or Bun project."
 icon: Wrench
 ---
 
-Install the package from npm.
+VarMQ needs Node 22 or newer, or Bun 1.1 or newer. Add it to your project with npm, then import it.
 
 ```sh
 npm install @goptics/varmq
 ```
 
-## Requirements
+```ts
+import { Worker } from "@goptics/varmq"
+```
 
-- Node 22 or newer, or Bun 1.1 or newer.
-- ESM only. Import from `@goptics/varmq`.
-- No runtime dependencies.
+Everything the package exports comes from `@goptics/varmq`. The worker pool, queues, topics, workflows, REST handler and hub client are all in this one package. Persistent and distributed queues also need a storage adapter that you supply. No adapter ships with the package.
 
-Everything the package exports comes from `@goptics/varmq`.
+## Versions
+
+| Item | Requirement |
+| --- | --- |
+| Node | 22 or newer (`engines.node` is `>=22.0.0`) |
+| Bun | 1.1 or newer (`engines.bun` is `>=1.1.0`) |
+| Module format | ESM only |
+| Runtime dependencies | None |
+
+The package exports one entry point, `.`, which maps to `dist/index.js` and `dist/index.d.ts`.
 
 ## Type declarations
 
 The declaration file `dist/http/node.d.ts` imports `node:http`. To type-check a project that uses VarMQ, install `@types/node` for Node or `bun-types` for Bun. Without them the compiler reports TS2307.
 
-Next: run the [quick start](/typescript/start/quick-start/).
+## Differences from Go
+
+- The package targets Node and Bun, and is ESM only.
+- No storage adapters ship. In Go, each adapter is its own module.
+- Type-checking a consumer needs `@types/node` or `bun-types`.
+
+The Go page is [Installation](/start/installation/).
+
+Next: the [quick start](/typescript/start/quick-start/).

@@ -1,0 +1,76 @@
+---
+title: Upgrading from 0.1.0
+description: "What to change in your code when you move from 0.1.0 to the v1.11 API: package, breaking changes, new surface and adapters."
+---
+
+This release tracks Go VarMQ v1.11.0, including its breaking storage and API changes. 0.1.0 made no compatibility promise where it conflicts with v1.11. Breaking changes come first, then the new surface.
+
+## Package
+
+| 0.1.0 | Now |
+| --- | --- |
+| name `varmq-ts` | `@goptics/varmq` |
+| `main`, `module`, `types`, `exports` pointed at `./src/index.ts`: consumers compiled the source | compiled ESM `dist/index.js` and `dist/index.d.ts`; `exports` maps `.` to them |
+| `example:*` scripts ran `bun run examples/*.ts`; the files did not exist | `examples/` exists and is tested. `npm run example -- examples/basic.ts` (Node >= 22.18, or Bun) |
+| no `files` list | `dist`, `docs/*.md`, `examples`, `spec`; README and LICENSE added |
+| `bun test` only | tests run on Node and Bun against built output |
+| `engines.bun` only | `engines`: Node >= 22, Bun >= 1.1; ESM only; zero runtime dependencies |
+
+Public types come from `dist/index.d.ts`. Members tagged `@internal` in the source are stripped from it (`stripInternal`); do not rely on them. None of the removed internal exports was in the 0.1.0 public API.
+
+## Breaking changes
+
+| Area | 0.1.0 | Now | Do |
+| --- | --- | --- | --- |
+| Durable `add` result | `Promise<boolean>` | `Promise<Job \| null>`: a handle, `null` when refused | Test the handle for `null`, not `true`/`false`. |
+| Durable queue `len`, `numPending` | sync getters (hints) | `len(): Promise<number>`; no `numPending` | `await queue.len()`; `worker.numPending` (hint) or `await worker.numPendingExact()`. |
+| In-memory queue `numPending` | getter | removed; `len` is storage only | Use `queue.len`, or `worker.numPending`. |
+| `worker.metrics.submitted`, `incSubmitted` | counted submitted jobs | removed. Metrics are `completed`, `successful`, `failed` | Read `queue.submitted` per queue. |
+| `IDedupQueue`, `IDedupPriorityQueue` | optional dedup interfaces | removed; `enqueueOnce` is required on `IQueue` and `IPriorityQueue` | Add `enqueueOnce` to custom in-memory storage. |
+| `IPersistentQueue.reject(ackId, reason)` | absent; a failed job was acknowledged | required: a failed job is `reject`ed with the error text | Implement `reject` (settle as failed, never requeue). |
+| `enqueue(payload, id)` dedup id | the job id | the dedup id: empty unless the caller gave a `jobId` | Dedup only on non-empty ids. Generated ids are never offered for dedup. |
+| `Source` interface | `len`, `next`, `nextAsync` | adds `exactLen(): Promise<number>` | Add `exactLen` to any custom `Source`. |
+| Binding storage | `withPersistentQueue`, `withDistributedQueue`, ... | `withQueue` / `withPriorityQueue` detect capabilities. The old names are removed | Switch to `withQueue` / `withPriorityQueue`. |
+| `DistributedQueue`, `DistributedPriorityQueue` | bound to a worker or not, `add` returned boolean | removed | Use `ProducerQueue`, `ProducerPriorityQueue`. |
+| Handler argument | the internal `JobCell` cast to `Job<T>` | a `Job<T>` facade with `signal`, `cancel()`, `wait(options)` | Read `job.signal` for cancellation. |
+| Waits | `wait()` etc. took no argument | accept `{ signal }`; reject with the signal's reason | Pass an `AbortSignal` to bound a wait. |
+| `addAll` ids | generator called for every item | called only for items without an id; every member id is `g:`-prefixed | Do not rely on raw ids for group members. |
+| `wait()` / `waitUntilIdle()` | trusted the cached length | read exact storage lengths | An adapter's `len()` must be honest (see [persistence](/typescript/persistence/adapters/#adapter-author-notes)). |
+| Group `drain()` | closed the channel | only discards; the iteration ends when the group completes | Later member results are discarded, not delivered. |
+| Priority `values()` | heap order | hand-out order | None. |
+| Config docs on ids | generated ids described as dedup ids | only caller-given ids are offered for dedup | None; documentation fix. |
+
+### `Source.exactLen`
+
+The exported `Source` interface gained `exactLen(): Promise<number>`. A custom `Source` that implements the 0.1.0 shape fails to type-check. In-memory sources return their synchronous length (`Promise.resolve(this.len)`). A source over remote storage returns `Math.max(0, await storage.len())`. If it rejects, the worker reports the error and the wait falls back to the cached hint. Waits call `exactLen`, so keep it honest: under-reporting ends a wait early.
+
+## New surface
+
+| Feature | Entry point | Doc |
+| --- | --- | --- |
+| Producers (no worker) | `ProducerQueue`, `ProducerErrQueue`, `ProducerResultQueue`, priority variants | [persistence](/typescript/persistence/overview/#producers-handles-and-remote-jobs) |
+| Remote outcomes | `openJob`, `openErrJob`, `openResultJob`, `RemoteJob` | [persistence](/typescript/persistence/overview/#producers-handles-and-remote-jobs) |
+| Cancellation | `job.cancel()`, `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable` | [persistence](/typescript/persistence/overview/#cancelling-a-job) |
+| Durable queue pause | `queue.pause()`, `QueuePauser`, `PauseNotifier` | [persistence](/typescript/persistence/overview/#pausing) |
+| Result storage | `ResultAcknowledgeable` | [persistence](/typescript/persistence/adapters/#results) |
+| Batch pop | `IBatchAcknowledgeable` (credit dispatch) | [persistence](/typescript/persistence/adapters/#batch-pop-credit-dispatch) |
+| Workflows | `Workflow`, `MemoryWorkflowStore`, `TaskContext`, `WorkflowStore` | [workflows](/typescript/guides/workflows/) |
+| Inspection | `QueueInspector`, `queue.inspector`, `registerQueue`, `workerRegistry` | [REST API](/typescript/operations/rest-api/#which-workers-it-serves) |
+| REST | `RestHandler`, `nodeListener` | [REST API](/typescript/operations/rest-api/) |
+| Instances | `reportInstances`, `InstanceRegistry`, `setInstanceId` | [instances](/typescript/operations/rest-api/#instances) |
+| Hub | `HubClient` | [hub client](/typescript/operations/vartop/) |
+| Defaults | `setDefaultErrorHandler`, `setDefaultSignal`, `setDefaultStoppedRetention` | [configuration](/typescript/guides/configuration/) |
+| Worker info | `numPendingExact()`, `numIdleWorkers` | [queues](/typescript/guides/queues/), [concurrency](/typescript/guides/concurrency/) |
+
+## Adapters written for 0.1.0
+
+1. Add `reject(ackId, reason)`.
+2. Treat the `enqueue` id as a dedup id only when non-empty.
+3. Add `enqueueOnce` to in-memory storages that replaced the dedup interfaces.
+4. If workflows run on the adapter, add `queueId()` and `scopeId()`.
+5. Optional but recommended: `acknowledgeResult`, `watchOutcome`/`subscribeOutcome`, `cancelJob`/`onCancel`/`acknowledgeCancelled`, `pause`/`resume`/`paused`/`onPauseChange`, `dequeueBatchWithAckIds`.
+6. Make `len()` honest and decide whether it counts pending items.
+
+## Differences from Go
+
+This page covers the change from 0.1.0 to the v1.11 API of the TypeScript package. It is not a Go upgrade guide. The Go page is [Upgrading](/reference/upgrading/). The places where the port differs from Go are in [Differences from Go](/typescript/reference/parity/).

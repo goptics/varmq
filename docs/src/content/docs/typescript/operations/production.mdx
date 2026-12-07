@@ -1,0 +1,45 @@
+---
+title: Going to production
+description: "A checklist before VarMQ runs in production: idempotent handlers, signals, errors, durable queues, the REST API and runtime limits."
+---
+
+Use this checklist before a VarMQ program serves real traffic. It covers handlers, shutdown, errors, durable queues, the REST API and the limits of a JavaScript runtime.
+
+## Every program
+
+- Make handlers idempotent. An adapter that delivers at least once can run a job twice.
+- Watch `job.signal` for cancel in long handlers. Watch `worker.signal` for stop and restart. `stop()` aborts `worker.signal`, not `job.signal`.
+- Read `errs()` or set `errorHandler`. Failures and adapter errors surface there only.
+- Remember that nothing retries a failed job.
+
+See [errors](/typescript/guides/errors/) and [Cancellation and AbortSignal](/typescript/guides/context/).
+
+## Durable queues
+
+- Use `numPendingExact()` for the exact backlog. `numPending` is a hint. `numPendingExact()` re-reads the storage. It falls back to the hint only when a `len()` errors, and it counts a paused durable queue as 0.
+- Make the `len()` of your adapter honest. Waits trust it. See [adapter author notes](/typescript/persistence/adapters/#adapter-author-notes).
+- Expect redelivery when a consumer dies or an ack is lost. See [guarantees](/typescript/persistence/overview/#guarantees-at-a-glance).
+
+## The REST API
+
+- Mount the REST API behind authentication. The routes have none, and the PATCH routes change state.
+- Prefer `nodeListener` behind prefix rules, so the raw request target reaches the router.
+- Read [security](/typescript/operations/rest-api/#security) before you expose it.
+
+## Runtime limits
+
+- JavaScript runs handlers on one thread. A synchronous CPU-bound handler blocks the event loop. REST answers, instance reports and hub heartbeats stall until it returns, and a hub drops an instance after 3 missed heartbeats.
+- Liveness guarantees apply to async handlers that yield. Run heavy work in `worker_threads` or a child process and `await` it. Built-in worker-thread execution is not part of this release.
+- `Worker.signal` or `stop()` lets running jobs finish. It cannot interrupt a synchronous handler.
+- Named workers are removed from the registry `stoppedRetentionMs` after a stop. The default is 60 s. NaN and `Infinity` mean the default.
+- A `stoppedRetentionMs` of 2^31 ms or more overflows `setTimeout` and removes the worker at once. Use 0 to keep a worker forever.
+- On Bun, cheap jobs at a concurrency above 1 run 3 to 9 % slower than on Node.
+
+## Differences from Go
+
+- Go runs a CPU-bound handler on its own goroutine. In TypeScript it blocks the event loop.
+- The goroutine pool options (idle ratio, expiry) do not apply. There is no pool of goroutines.
+- `numIdleWorkers` counts free concurrency slots. In Go it counts idle goroutines in the pool.
+- A `stoppedRetentionMs` of 2^31 ms or more removes the worker at once. Go keeps it, and accepts any duration.
+
+The Go page is [Going to production](/operations/production/). The full list is in [Differences from Go](/typescript/reference/parity/).

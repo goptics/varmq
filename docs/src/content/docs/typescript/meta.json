@@ -7,14 +7,17 @@
 		"start/introduction",
 		"start/installation",
 		"start/quick-start",
-		"---Guides---",
-		"guides/workers-and-queues",
-		"guides/workflows",
-		"guides/persistence",
-		"---Operations---",
-		"operations/operations",
-		"---Reference---",
 		"reference/parity",
-		"reference/migration"
+		"---Concepts and guides---",
+		"...concepts",
+		"guides",
+		"---Persistence and distribution---",
+		"...persistence",
+		"---Operations---",
+		"...operations",
+		"---Reference---",
+		"reference/examples",
+		"guides/configuration",
+		"reference/upgrading"
 	]
 }

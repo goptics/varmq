@@ -1,0 +1,117 @@
+---
+title: Cancellation and AbortSignal
+description: "Tie a worker to an AbortSignal, stop a running job early with job.signal, and cancel a job in memory or on shared storage."
+---
+
+TypeScript has no context object. VarMQ uses `AbortSignal` in three places. A worker option stops the worker. `worker.signal` tells a handler that the worker stops. `job.signal` tells a handler that its job is cancelled. Waits also take a signal, and [waiting](/typescript/guides/waiting/#waiting-with-a-time-limit) covers that.
+
+## Shutting down on a signal or a deadline
+
+Pass an `AbortSignal` as the `signal` option. When it aborts, the worker stops. Running jobs finish. Queued jobs stay in the queue for a restart.
+
+```ts
+const controller = new AbortController()
+const worker = new Worker<number>(
+  async (job) => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    console.log(`done ${job.data}`)
+  },
+  { signal: controller.signal },
+)
+const queue = worker.bindQueue()
+queue.add(1)
+queue.add(2)
+
+controller.abort()
+await worker.waitUntilStopped()
+console.log(`status: ${worker.status}`)
+```
+
+`AbortSignal.timeout(ms)` gives a deadline. Pass it as the `signal` option to stop the worker after `ms` milliseconds.
+
+## Giving a worker a signal
+
+`WorkerOptions.signal` sets the signal for one worker. `setDefaultSignal(signal)` sets it for workers that you create after the call. Pass `null` to clear the default. [Configuration](/typescript/guides/configuration/#the-setdefault-functions) lists the other defaults.
+
+## What aborting does
+
+Aborting the signal calls `stop()` for you, from any state, `Paused` and `Pausing` included. The worker finishes its running jobs. It does not interrupt a handler. It keeps the queued jobs and the jobs it parked. A later `restart()` or `start()` runs them.
+
+A signal that is already aborted when `start()` runs leaves the worker `Stopped` at once. The worker is still listed in the registry if it has a name. A worker bound to a signal that has aborted cannot run again, because the signal stays aborted.
+
+:::note
+A synchronous handler cannot be interrupted. `stop()` and the signal wait for it to return.
+:::
+
+## Stopping a running job early
+
+A handler that runs for a long time should watch a signal. Two signals exist.
+
+- `job.signal` aborts when someone calls `job.cancel()` on that job, and when the job ends.
+- `worker.signal` aborts when the worker stops or restarts.
+
+`stop()` aborts `worker.signal`. It does not abort `job.signal`. Watch `job.signal` to react to a cancel. Watch `worker.signal` to react to a stop or restart. Pass the signal you watch to `fetch` and to timers, so they end with it.
+
+```ts
+// In memory: the handler watches job.signal; cancel() aborts it.
+const worker = new ErrWorker<string>(async (job) => {
+  await new Promise((_, reject) => job.signal.addEventListener("abort", () => reject(new JobCancelledError())))
+  return null
+})
+const job = worker.bindQueue().add("work")!
+await new Promise((resolve) => setTimeout(resolve, 10)) // let the handler start
+await job.cancel()
+console.log(`memory: ${((await job.err()) as Error).constructor.name}`)
+```
+
+## The worker's signal
+
+`worker.signal` is aborted when the worker stops or restarts. Each `start()` makes a fresh signal, so a signal that you read before a restart stays aborted. Read `worker.signal` again after the restart.
+
+## Cancelling a job
+
+`job.cancel()` works on the handle that `add` returns, and on the `job` that your handler receives.
+
+- A job that has not started is closed and never runs. It ends with `JobCancelledError`.
+- A running job gets `job.signal` aborted. Cancel is cooperative: the job stops only if the handler watches the signal.
+- A run that fails after `cancel()` reached it ends with `JobCancelledError`, not with the error it threw.
+- `cancel()` rejects with `JobAlreadyClosedError` once the job ended.
+
+### Cancelling on shared storage
+
+On a durable queue, the handle calls `cancelJob(id)` on the adapter. The adapter marks the id, so a waiting job is dropped when a worker pops it and ends `cancelled`. The adapter also tells consumers through `onCancel`. The process that owns a running job aborts its `job.signal`. A job that ends after a cancel reached it ends `cancelled`.
+
+`cancel()` rejects with `CancelUnsupportedError` for a job with no id, or for an adapter with no `JobCanceller`. An adapter's `JobEndedError` becomes `JobAlreadyClosedError`.
+
+The adapter settles a cancelled job through `acknowledgeCancelled(ackId, reason)`. Without it, the worker falls back to `reject(ackId, reason)`. If `acknowledgeCancelled` returns `false`, `cancel()` rejects and the job stays closed without an ack. The item stays pending in the adapter, so let its visibility timeout redeliver it, or settle it yourself. [Adapters](/typescript/persistence/adapters/) covers the contract.
+
+```ts
+// Durable: the producer cancels by id. The store marks the job, the worker
+// that owns it aborts its signal, and the outcome is "cancelled".
+const store = new FakeStore()
+const durable = new ErrWorker<string>(async (job) => {
+  await new Promise((_, reject) => job.signal.addEventListener("abort", () => reject(new JobCancelledError())))
+  return null
+})
+durable.withQueue(store)
+const remote = await new ProducerErrQueue<string>(store).add("work", { jobId: "j1" })
+await new Promise((resolve) => setTimeout(resolve, 10))
+await remote!.cancel()
+console.log(`durable: ${((await remote!.err()) as Error).constructor.name}`)
+```
+
+`FakeStore` is the in-memory adapter in [`examples/cancel.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/cancel.ts). [Persistence](/typescript/persistence/overview/) covers cancel on durable queues.
+
+## Starting again after an abort
+
+`restart()` stops the worker, waits until it is `Stopped`, then starts it again. Queued jobs are kept. It works after you called `stop()` yourself. It does not revive a worker whose own `signal` option has aborted, because that signal stays aborted.
+
+## Differences from Go
+
+- Go ties a worker to a `context.Context`. TypeScript uses an `AbortSignal` in the `signal` option and `setDefaultSignal`.
+- Go's `Context()` of a worker is `worker.signal`. A handler's `job.Context()` is `job.signal`.
+- Waits take `{ signal }`. Go has `WaitContext(ctx)`.
+- A refused cancelled finish on shared storage leaves the job closed with no ack. Go restores the ack in that case.
+- A signal that aborts while the worker is `Paused` or `Pausing` also stops it.
+
+The Go page is [Context](/guides/context/).

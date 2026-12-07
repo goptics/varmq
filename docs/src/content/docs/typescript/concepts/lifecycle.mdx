@@ -1,0 +1,139 @@
+---
+title: Worker lifecycle
+description: "The seven worker states, and how start, pause, resume, stop and restart move a worker between them."
+---
+
+A worker is always in one of seven states. `worker.status` returns the current one as a string. Five boolean getters answer yes or no for some of them.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+let processed = 0
+const worker = new Worker<number>(() => void processed++)
+const queue = worker.bindQueue()
+
+// pause() lets running jobs finish, then holds the rest in the queue.
+queue.add(1)
+worker.pause()
+await worker.waitUntilPaused()
+console.log(`paused: ${worker.status}`)
+queue.add(2)
+console.log(`pending while paused: ${worker.numPending}`)
+
+worker.resume()
+await worker.wait()
+console.log(`after resume: ${processed} processed`)
+
+// The pool size can change while the worker runs.
+worker.tunePool(4)
+console.log(`concurrency: ${worker.numConcurrency}`)
+
+// A queue pauses on its own, apart from the worker.
+await queue.pause()
+console.log(`queue paused: ${queue.isPaused}`)
+await queue.resume()
+
+// Waits take an AbortSignal; stopAndWait finishes running jobs first.
+await worker.stopAndWait({ signal: AbortSignal.timeout(1000) })
+console.log(`stopped: ${worker.status}`)
+```
+
+## The seven states
+
+| State | What it means | Getter |
+| --- | --- | --- |
+| `Initiated` | Created with `autoRun: false` and not started yet. | none |
+| `Idle` | Started, with no job running. | `isIdle`, `isActive` |
+| `Running` | At least one job is running. | `isRunning`, `isActive` |
+| `Pausing` | `pause()` was called while jobs were running. They finish, and the worker takes no new ones. | none |
+| `Paused` | No job is running and none will start until `resume()`. | `isPaused` |
+| `Stopping` | `stop()` was called. Running jobs finish. | none |
+| `Stopped` | The last running job finished. Jobs still in the queue stay there. | `isStopped` |
+
+`Idle` and `Running` swap on their own as jobs start and finish. You cannot set `Running`. `isActive` is true for either of them, which makes it the check for "started and not paused or stopped".
+
+A status is a snapshot. Between reading it and acting on it the worker may have moved on. To know where a worker has landed after `pause()` or `stop()`, use the [waiting helpers](#waiting-for-a-state).
+
+## Moving between states
+
+| Call | From | Result |
+| --- | --- | --- |
+| `start()` | `Initiated`, `Stopped` | `Idle` |
+| `pause()` | `Idle` becomes `Paused`; `Running` becomes `Pausing`, then `Paused` | already `Pausing` or `Paused`: no error |
+| `resume()` | `Paused` becomes `Idle`, and the worker pulls jobs again | already `Idle` or `Running`: no error |
+| `stop()` | `Idle`, `Running`, `Pausing` or `Paused` become `Stopping`, then `Stopped` | already `Stopping` or `Stopped`: no error |
+| `restart()` | any state but `Initiated` | stops, waits for `Stopped`, starts again: `Idle` |
+
+From any other state, each call throws a `WorkerStateError`. Its `code` property says why.
+
+| Call | Throws from | `code` |
+| --- | --- | --- |
+| `start()` | `Idle` or `Running`; `Pausing`; `Paused`; `Stopping` | `"running"`; `"pausing"`; `"paused"`; `"stopping"` |
+| `pause()` | `Initiated`; `Stopping`; `Stopped` | `"not-running"`; `"stopping"`; `"stopped"` |
+| `resume()` | `Initiated`; `Pausing`; `Stopping`; `Stopped` | `"not-running"`; `"pausing"`; `"stopping"`; `"stopped"` |
+| `stop()` | `Initiated` | `"not-running"` |
+| `restart()` | `Initiated` | `"not-running"` |
+
+Two details:
+
+- `start()`, `pause()`, `resume()` and `stop()` return at once. `restart()` returns a promise. It waits for running jobs to finish before it starts the worker again.
+- A stopped worker cannot be resumed. `resume()` throws with the code `"stopped"`. Use `restart()`, or `start()`, which also accepts a stopped worker.
+
+`tunePool(n)` changes the concurrency while the worker is active. It throws `WorkerStateError` from other states, and with the code `"same-concurrency"` when `n` is the current value.
+
+### What happens to jobs
+
+Pause and stop never interrupt a running job. Each running job finishes first.
+
+Jobs that have not started stay queued and are not lost. A worker may have taken several jobs from the queue together (see [how it works](/typescript/concepts/how-it-works/#batched-dispatch)). On pause or stop it finishes the job it is running and parks the rest of the batch. Parked jobs are still `Queued`. The worker's `numPending` counts them, but the queue's `len` does not. They run first, in their original order, after `resume()` or `restart()`. `purge()` closes the jobs that were parked before it.
+
+A worker pause is not a queue pause. `queue.pause()` holds back the queue for every worker that takes from it. [Queues](/typescript/guides/queues/) covers it.
+
+A stop aborts `worker.signal`, which is a fresh signal after each `start()`. It does not abort the `job.signal` of running jobs. Watch `job.signal` to react to a cancel, and `worker.signal` to react to a stop.
+
+### Waiting for a state
+
+`pause()` and `stop()` only start the change. To wait until it is done, call `pauseAndWait()` or `stopAndWait()`, or `waitUntilPaused()` and `waitUntilStopped()`. Every wait takes `{ signal }`. [Waiting](/typescript/guides/waiting/) covers these and the other wait calls.
+
+## Settings
+
+### `autoRun`
+
+`autoRun` decides whether the worker starts when you create it. The default is `true`: the new worker is already `Idle`, and `start()` on it throws.
+
+Pass `autoRun: false` to get an `Initiated` worker instead. You can bind queues and add jobs to it right away. The jobs wait until you call `start()`. Use it when you want to finish setting things up before any job runs.
+
+### `signal`
+
+The `signal` option takes an `AbortSignal`. Aborting it stops the worker from any state, paused included. Running jobs finish, and queued jobs stay for a restart. A signal that is already aborted when the worker starts leaves it `Stopped`, and it is still listed in the registry. `setDefaultSignal` sets a signal for every worker created after the call.
+
+### `stoppedRetentionMs`
+
+This setting matters only for a worker with a `name`. `start()` adds a named worker to the worker registry that the REST handler reads. A worker without a name is never registered.
+
+When a registered worker reaches `Stopped`, it stays in the registry for a while, so it still appears as `Stopped`. `stoppedRetentionMs` sets how long, in milliseconds. When that time has passed and the worker is still stopped, it is removed from the registry.
+
+- The default is 60000. `setDefaultStoppedRetention(ms)` changes the default for workers created after the call.
+- `0` turns the cleanup off: a stopped worker stays in the registry for good. A negative value means `0`.
+- `NaN` and `Infinity` mean the default. A value of 2^31 ms or more overflows `setTimeout` and removes the worker at once, so use `0` to keep it.
+- Starting the worker again cancels the timer, and registers the worker again if it had been removed.
+
+```ts
+const worker = new Worker<string>((job) => void console.log(job.data), {
+  concurrency: 2,
+  name: "emails",
+  stoppedRetentionMs: 10 * 60_000,
+})
+```
+
+## Differences from Go
+
+- The lifecycle calls throw `WorkerStateError` with a `code`. Go returns error values.
+- `restart()` is async. The other lifecycle calls are synchronous.
+- `signal` replaces `WithContext`. A stop aborts `worker.signal`, and the `signal` option stops the worker from any state.
+- A `stoppedRetentionMs` of 2^31 ms or more removes the worker at once. Go keeps it.
+- `numIdleWorkers` counts free concurrency slots. There is no goroutine pool.
+
+The Go page is [Worker lifecycle](/concepts/lifecycle/).
+
+Next: [How it works](/typescript/concepts/how-it-works/).

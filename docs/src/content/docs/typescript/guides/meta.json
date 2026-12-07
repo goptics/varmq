@@ -1,0 +1,22 @@
+{
+	"title": "Guides",
+	"pages": [
+		"---Basics---",
+		"worker-types",
+		"queues",
+		"waiting",
+		"errors",
+		"context",
+		"---Scaling---",
+		"concurrency",
+		"adding-many",
+		"job-ids",
+		"strategies",
+		"---Building blocks---",
+		"topics",
+		"workflows",
+		"function-helpers",
+		"---Quality---",
+		"metrics"
+	]
+}

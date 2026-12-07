@@ -1,9 +1,55 @@
 ---
-title: Parity with Go
-description: "Row-by-row status of Go VarMQ v1.11.0 features in the TypeScript port."
+title: Differences from Go
+description: "What the TypeScript port adds, what it leaves out, and how each Go VarMQ v1.11.0 feature maps to it."
 ---
 
-Status: **I** implemented. **DD** divergent, documented in the [migration guide](/typescript/reference/migration/#differences-from-go). **N/A** not applicable to JavaScript. A TypeScript cell of "none" gives the reason. No row is missing.
+VarMQ for TypeScript ports Go VarMQ v1.11.0. A reader who knows one finds the same topic at the same place in the other. This page lists where the two differ. Each page of these docs that has a Go counterpart ends with its own short `Differences from Go` section.
+
+## What the TypeScript port adds
+
+- **Promises and `AbortSignal`.** Waits take `{ signal }`. `job.signal` and `worker.signal` replace the contexts of Go.
+- **Async iterables and awaitable handles.** `errs()` on a worker or group, and `results()` on a result group, are async iterables. The handle of a result worker and every group handle can be awaited.
+- **`numPendingExact()`.** It reads the storage length of every source. `numPending` is a synchronous hint.
+- **`WorkerStateError` with a `code`.** One error class replaces the separate error values for each state.
+- **Options objects.** `new Worker(handler, concurrency | WorkerOptions)`, and `configureDefaults` and the `setDefault*` functions for process defaults.
+
+## What it leaves out
+
+- **Storage adapters.** None ship. Persistent and distributed queues take an adapter that you supply. The Redis key, script and retention sections of the storage spec have no counterpart here.
+- **The goroutine pool.** The idle worker ratio and idle expiry options do not apply, because JavaScript runs handlers on one thread.
+- **Go race fixes.** Fixes for data races between goroutines have no counterpart, because there is one thread.
+- **Built-in worker-thread execution.** It is not part of this release. Run CPU-heavy work in a `worker_threads` Worker and `await` it.
+
+## Documented differences
+
+These rows are behaviour that differs on purpose. The status **DD** below points here.
+
+| Item | Go v1.11 | TypeScript |
+| --- | --- | --- |
+| Adapter `enqueue` failure | `Enqueue` returns `bool` | rejection propagates out of `add()` |
+| `Func`/`ErrFunc`/`ResultFunc` with no function | `errNilFunction` ("provided function is nil") | no check: the payload type forbids `null`; a `null` payload fails with the runtime `TypeError` |
+| Result with a throwing `toJSON` | the run fails (panic) | no result |
+| Result size limit | 64 KiB of `json.Marshal`, which escapes `<`, `>`, `&`, U+2028/2029 | 64 KiB UTF-8 bytes of `JSON.stringify`, no such escaping |
+| Refused cancelled finish | restores the ack | job stays closed, no ack restored |
+| `numIdleWorkers` | goroutines idle in the pool | free concurrency slots |
+| Goroutine pool options (idle ratio, expiry) | present | not applicable |
+| `Bun.serve` raw request target | not applicable | normalised by Bun; see [security](/typescript/operations/rest-api/#security) |
+| CPU-bound handlers | run on their own goroutine | block the event loop; see [runtime limits](/typescript/concepts/how-it-works/#runtime-limits) |
+| Dry ack-source resync | every 1 s, batch-acknowledgeable sources only | every 100 ms, every dry ack source (`persistentResyncMs`) |
+| Credit dispatch on a wall of unrunnable items | no cap | a wake goes dry after 64 passes in a row that start nothing; the resync retries |
+| Workflow plan hash | Go struct field order and float format | field order and number format differ; `-0` and integers above 2^53 do not round-trip. A cross-runtime resubmit of one workflow id can raise `WorkflowExistsError` |
+| REST edge statuses | 307 for `//` and `%zz/..` paths | 404 or 400; also 413 (body or any `Transfer-Encoding`), 414 (URL too long), 400 for `.` and `..` job ids and for `OPTIONS *` |
+| Hub `connect()` on abort | returns after bye | resolves after bye (best effort); a target with a space or `#` gets 400; error text is truncated in UTF-16 units; a handler whose body stream errors gets no 500 |
+| Ack and reject failures | `ErrAcknowledgeJob`, `ErrFailedToCastJob`, `ErrFailedToDequeue` | plain `Error` with the same messages; no classes to match on |
+| `Subscription.numPending` | removed; use `Len` | removed; use `len` |
+| Type declarations | self-contained | `dist/http/node.d.ts` imports `node:http`: type-checking a consumer needs `@types/node` (Node) or `bun-types` (Bun), else TS2307 |
+| Hub config | token and `HubTiming` are not validated further | a token with code points above 0xFF, and a `HubTiming` value that is `<= 0` or not finite, are config errors |
+| `stoppedRetentionMs` ceiling | any duration | NaN and `Infinity` mean the 60 s default; 2^31 ms or more overflows `setTimeout` and removes the worker at once (use 0 to keep it) |
+| Throughput on Bun | not applicable | 3 to 9 % slower than Node on cheap jobs at concurrency above 1 |
+
+## Parity matrix
+
+Status: **I** implemented. **DD** divergent, documented in [documented differences](#documented-differences). **N/A** not applicable to JavaScript. A TypeScript cell of "none" gives the reason. No row is missing.
 
 | Go v1.11 item | TypeScript | Status |
 | --- | --- | --- |
@@ -45,7 +91,7 @@ Status: **I** implemented. **DD** divergent, documented in the [migration guide]
 | Durable `AddAll` member whose enqueue rejects is a refused member | counted off; error to the member's `errs()`/`results()` slot and `worker.reportError`; void producer group drops it | I |
 | Job cancel, waiting and running | `JobCell.cancel` | I |
 | `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable` | `RunRegistry.watch`, `settleCancelled` | I |
-| Refused cancelled finish restores the ack | job stays closed, no ack | DD (undecided) |
+| Refused cancelled finish restores the ack | job stays closed, no ack | DD |
 | Durable queue pause, `ErrPauseUnsupported` | `queue-pause.ts`, `AckSource` gates | I |
 | In-memory queue pause; resume wakes workers, also after `close()` | `PauseState`, `onQueueResume` (never unhooked) | I |
 | `ConnectHub` and options | `HubClient` | I; edge cases DD |
@@ -54,14 +100,14 @@ Status: **I** implemented. **DD** divergent, documented in the [migration guide]
 | `/workers` `queue_ids`; `/workers/{name}` `strategy`, `sources` | `listedQueueIds`, `boundSources`, `strategyName` | I |
 | Instance reports and records | `reportInstances`, `setInstanceId` | I |
 | Contract module, shared specs | `spec/*`, `version.json` | I |
-| #130 Purge vs concurrent Add; `IPurgeValuesQueue` | sync `values()` + `purge()` | N/A (one thread) |
-| #132 retention timer removed a newer worker | identity check in `scheduleRetention` | I |
-| #134, #133, #207, #202 (races) | none: one thread | N/A |
-| #131 huge concurrency froze the worker | clamp 2^31-1; `NaN`, below 1 mean one per CPU; fractions floor | I |
+| Go race fix: purge against a concurrent add; `IPurgeValuesQueue` | sync `values()` + `purge()` | N/A (one thread) |
+| Go race fix: a retention timer removed a newer worker | identity check in `scheduleRetention` | I |
+| Four more Go race fixes | none: one thread | N/A |
+| Go fix: a huge concurrency froze the worker | clamp 2^31-1; `NaN`, below 1 mean one per CPU; fractions floor | I |
 | Stopped retention given as `NaN` or `Infinity` | non-finite means the 60 s default; 2^31 ms or more overflows `setTimeout` and removes the worker at once (Go keeps it; use 0) | I for NaN; ceiling DD |
-| #142 min idle workers; idle ratio and expiry options | none: no goroutine pool | N/A |
-| #135 job returned after Pause | `reserve` before the status flip | I |
-| #155 `AddAll([])` never closed | `GroupMembership` size 0 closes | I |
+| Min idle workers; idle ratio and expiry options | none: no goroutine pool | N/A |
+| Go fix: a job handed out after `Pause` | `reserve` before the status flip | I |
+| Go fix: `AddAll([])` never closed | `GroupMembership` size 0 closes | I |
 | `WithContext`/`DefaultCtx` cancel stops the worker, from any state | `signal`, `setDefaultSignal`; pre-aborted `start()` registers as Stopped | I |
 | v1.10 id adds via EnqueueOnce; in-memory dedup; no-id members `""` | `enqueue(payload, id)`, `enqueueOnce`, `groupItemId` | I |
 | v1.10 batch-ack pop up to 64 | `creditPass`, `maxCredit` | I; 64-barren-pass cap DD |
