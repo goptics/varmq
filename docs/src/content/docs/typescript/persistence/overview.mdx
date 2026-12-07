@@ -11,7 +11,7 @@ An in-memory queue is gone when the process exits. A durable queue keeps its job
 
 The package ships no storage adapter. No Redis adapter and no SQLite adapter come with it. You write an adapter, or use one that someone else wrote, and bind it with `worker.withQueue(adapter)`.
 
-[Adapters](/typescript/persistence/adapters/) lists the interfaces an adapter implements. [`examples/fake-store.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/fake-store.ts) is a small in-memory reference. Use it to learn the contracts and to test your own code.
+[Adapters](/typescript/persistence/adapters/) lists the interfaces an adapter implements. [`examples/fake-store.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/fake-store.ts) is a small in-memory reference. Use it to learn the contracts and to test your own code. It is an example file in the repository, not a package export. Copy it into your project, or write your own adapter.
 
 ## Guarantees at a glance
 
@@ -21,7 +21,7 @@ The package ships no storage adapter. No Redis adapter and no SQLite adapter com
 | Faithful adapter, handler returns | Acknowledged once. |
 | Consumer dies, or the ack is lost | Redelivered: at least once. |
 | Handler fails | `reject`ed, not retried. |
-| `add` with a given id | Stored once per id (adapter dedup). The job can still run twice. |
+| `add` with a given id | Stored once per id (adapter dedup). Delivery is still at least once, as in the redelivery row, so the job can run twice. |
 | Result | Kept up to 64 KiB, else no result. |
 | Topic | At most once, per subscription. |
 

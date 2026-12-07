@@ -49,6 +49,6 @@ The helper fixes the type of the worker. `new Worker(func())` is a `Worker<() =>
 
 - The helpers are `func`, `errFunc` and `resultFunc`, in camelCase. Go has `Func`, `ErrFunc` and `ResultFunc`.
 - Go checks for a nil function and returns `errNilFunction` ("provided function is nil"). TypeScript has no such check.
-- A job function can be `async`. There is no panic recovery: a throw or a rejection fails the job.
+- A job function can be `async`. Go recovers a panic in the job function and counts the job as failed. TypeScript has no panic: a throw or a rejection fails the job in the same way.
 
 The Go page is [Function helpers](/guides/function-helpers/).

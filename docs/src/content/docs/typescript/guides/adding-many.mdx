@@ -33,7 +33,7 @@ The handle type follows the worker type.
 
 Every group handle has `numPending` and `wait()`. `numPending` counts the members that are not closed: queued, running or waiting to close. `wait()` resolves when every member is closed. It takes `{ signal }` like the other waits.
 
-A group handle is awaitable. `await group` is the same as `await group.wait()`.
+A group from an in-memory queue is awaitable. `await group` is the same as `await group.wait()`. A group from a durable queue is not awaitable. Always call `group.wait()` on a durable group.
 
 An empty array gives a group that is already done. `wait()` resolves at once and the streams end.
 
@@ -41,7 +41,7 @@ An empty array gives a group that is already done. `wait()` resolves at once and
 
 A queue can refuse a member: it is full, it is closed, or a member with the same id waits. A refused member never runs, but it still counts the group down. The group does not wait for it. `addAll` does not tell you which items were refused. The queue's `len` and `isFull` give you hints. [Queues](/typescript/guides/queues/#capacity) covers capacity.
 
-An item `id` is a dedup id. The queue adds the prefix `g:` to it, so item `"a"` and an `add` with `jobId: "a"` do not collide. For an item with no `id`, the worker's id generator runs, and a non-empty generated id also gets the `g:` prefix. [Job IDs](/typescript/guides/job-ids/) covers ids.
+An item `id` is a dedup id. The queue adds the prefix `g:` to it, so item `"a"` and an `add` with `jobId: "a"` do not collide. For an item with no `id`, the worker's id generator runs. In memory, a non-empty generated id also gets the `g:` prefix. On a durable queue, a generated id is used as it is, with no prefix. [Job IDs](/typescript/guides/job-ids/) covers ids.
 
 On a priority queue, each item can carry a `priority`. An item without one uses 0.
 
@@ -71,7 +71,7 @@ await group.wait()
 
 ## On durable queues
 
-`addAll` on a durable queue is async. A member whose adapter `enqueue` rejects counts as a refused member: it is counted off, and the other members still go in. The error goes to that member's slot in `errs()` or `results()`, and to the worker's error stream when a worker is bound. A group from a producer queue with no worker has no outlet for it, so the error is dropped. [Persistence](/typescript/persistence/overview/) covers producers.
+`addAll` on a durable queue is async. A member whose adapter `enqueue` rejects counts as a refused member: it is counted off, and the other members still go in. The error goes to that member's slot in `errs()` or `results()`, and to the worker's error stream when a worker is bound. A group from a producer queue with no worker has no worker error stream. An error group or a result group still gets the error in `errs()` or `results()`. A group from a plain `Worker` has no slot for it, so the error is dropped. [Persistence](/typescript/persistence/overview/) covers producers.
 
 ## Differences from Go
 

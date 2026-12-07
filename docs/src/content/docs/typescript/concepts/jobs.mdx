@@ -47,7 +47,7 @@ An in-memory queue refuses a second `add` with an id that a waiting job holds. O
 
 | Status | Meaning |
 | --- | --- |
-| `Created` | The job exists but `add` has not stored it yet. A handle that `add` returned is past this. |
+| `Created` | The job object exists. It becomes `Queued` once the queue accepts it. |
 | `Queued` | The job is waiting. It may be in the queue, in a batch a worker took but has not started, or parked by a [pause or stop](/typescript/concepts/lifecycle/#what-happens-to-jobs). |
 | `Processing` | The handler is running it. |
 | `Finished` | The handler returned. |

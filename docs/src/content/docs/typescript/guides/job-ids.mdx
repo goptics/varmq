@@ -29,7 +29,7 @@ console.log(generated?.id) // job-1
 
 The default generator makes an empty id, so a job has no id unless you give one. A generator on shared storage must make ids that are unique across all processes.
 
-`addAll` adds the prefix `g:` to the ids of its members. Workflow tasks use ids with the prefix `wf:`, and a plain `add` with that prefix is refused. [Workflows](/typescript/guides/workflows/) covers those ids.
+`addAll` adds the prefix `g:` to the ids of its members. On a durable queue, only an `id` that you give an item gets the prefix. A generated id stays as it is. Workflow tasks use ids with the prefix `wf:`, and a plain `add` with that prefix is refused. [Workflows](/typescript/guides/workflows/) covers those ids.
 
 ## Where you see the id
 
@@ -69,7 +69,7 @@ A given id is also the job's watchable identity. Without an id, a durable `add` 
 ## Differences from Go
 
 - The id option is `{ jobId }` on `add`. Go has the `WithJobId` option.
-- Item ids in `addAll` get the prefix `g:`, and workflow task ids use `wf:`.
+- Item ids in `addAll` get the prefix `g:` (on a durable queue, only ids that you give), and workflow task ids use `wf:`.
 - The default generator gives an empty id. A job has an id only when you give one or set a generator.
 - A durable `add` with no id resolves a detached handle. The outcome stays unknown to that handle.
 

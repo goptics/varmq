@@ -35,7 +35,7 @@ Options for the REST handler and the hub client are in [REST API](/typescript/op
 | `name` | none | A unique name. A named worker is registered for the REST API, the inspection API and instance reports. An unnamed worker is not registered. | [REST API](/typescript/operations/rest-api/) |
 | `stoppedRetentionMs` | 60000 | How long a stopped named worker stays in the registry, in ms. `0` keeps it forever. A restart before the time cancels the removal. | [Production](/typescript/operations/production/) |
 
-`stoppedRetentionMs` has two edge cases. `NaN` and `Infinity` mean the default of 60 seconds. A value of 2^31 ms or more overflows `setTimeout`, and the worker is removed at once. Use `0` to keep a worker forever. A negative value means `0`.
+`stoppedRetentionMs` has two edge cases. `NaN`, `Infinity` and `-Infinity` mean the default of 60 seconds. A value of 2^31 ms or more overflows `setTimeout`, and the worker is removed at once. Use `0` to keep a worker forever. A finite negative value means `0`.
 
 ### QueueOptions
 
@@ -113,7 +113,7 @@ const reports = new ResultWorker<string, number>((job) => job.data.length, 2) //
 ## Differences from Go
 
 - Options are plain objects. Go uses functions such as `WithConcurrency` and `WithAutoRun`, and a `config ...any` list.
-- A number sets the concurrency. There is no positional string for the name. Use `name`.
+- A number sets the concurrency. Go also takes a positional string as the worker name. TypeScript has no positional name. Use `name`.
 - Go's `Default*` functions become `configureDefaults` and the `setDefault*` functions. There are no `DefaultAutoRun` or `DefaultName` in either language.
 - The idle goroutine options of Go (idle worker ratio and expiry) do not apply. There is no goroutine pool.
 - `stoppedRetentionMs` and the `signal` option have the edge cases above. Go's registry keeps a stopped worker for any duration.

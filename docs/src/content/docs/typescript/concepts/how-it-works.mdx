@@ -44,7 +44,7 @@ Not every source batches:
 | Adapter queue | No | A slot must not hold unacknowledged messages that other consumers could take. |
 | Worker bound to several sources | No | The strategy picks a source for every single job. |
 
-A worker whose only source is storage that implements `IBatchAcknowledgeable` uses credit dispatch. One storage call pops a job for each free slot, up to 64, and each job goes straight to a slot. Nothing is buffered or parked. [Persistence overview](/typescript/persistence/overview/) covers it.
+A worker whose only source is storage that implements `IBatchAcknowledgeable` uses credit dispatch. One storage call pops a job for each free slot, up to 64, and each job goes straight to a slot. Nothing is buffered or parked. [Persistence overview](/typescript/persistence/overview/) covers it. Any other adapter-backed or async source is pulled one job per free slot, with one storage pop for each job.
 
 ### How big a batch is
 
@@ -54,7 +54,7 @@ The batch size is the smallest of three numbers:
 - enough jobs to keep hand-offs about 32 microseconds apart, sized from the last batch that finished. Until a batch has been timed, this is one job, unless concurrency is 1;
 - 32.
 
-With enough jobs waiting, that works out like this:
+The even split is `floor(pending / min(concurrency, pending))`. The rows below assume that enough jobs wait, so the even split is not the smallest number. Then the batch size works out like this:
 
 | Setup | Jobs per hand-off |
 | --- | --- |

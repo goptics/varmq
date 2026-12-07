@@ -54,7 +54,7 @@ console.log(queue.add(3)) // null: the queue is full
 console.log(queue.isFull) // true
 ```
 
-`isFull` is true once the queue reaches its capacity. It is always false for a queue without one.
+`isFull` is true once the queue reaches its capacity. It is always false for a queue without one. On a durable queue `isFull` is an async method, so use `await queue.isFull()`.
 
 ## len, purge and close
 
@@ -81,6 +81,7 @@ Overloads pick the facade from the storage you bind. In-memory storage gives a s
 | --- | --- | --- |
 | `add`, `addAll` | synchronous, return the handle | async, return `Promise<handle \| null>` |
 | `len` | property, this storage only | method `len(): Promise<number>`, this storage only |
+| `isFull` | property | method `isFull(): Promise<boolean>` |
 | `purge`, `close` | synchronous | async |
 | `pause`, `resume` | `Promise<void>` that completes at once | `Promise<void>` |
 

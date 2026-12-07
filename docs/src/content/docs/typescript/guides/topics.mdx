@@ -90,6 +90,5 @@ With the default `"priority"` strategy, a subscription ranked 1 and a queue with
 - `withTopic(topic, { priority })` takes a `TopicSubscribeOptions` object. Go has `WithTopicPriority`.
 - `new Topic<T>({ capacity })` takes a `TopicOptions` object. Go has `WithTopicCapacity`.
 - A second subscription of one worker to a topic throws `DuplicateSubscriptionError`.
-- Delivery is at most once per subscription.
 
 The Go page is [Topics](/guides/topics/).

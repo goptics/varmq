@@ -119,13 +119,15 @@ The next two sections list every exported error class, grouped by how you receiv
 | `DuplicateSubscriptionError` | `worker is already subscribed to this topic` | `worker.withTopic(topic)` for a topic the worker already subscribes to. |
 | `WorkflowExistsError` | `varmq: workflow already exists: <id>` | `submit()` of a workflow id that the store holds with another plan. |
 | `WorkflowNotFoundError` | `varmq: workflow not found` | A call on a workflow that the store does not hold, or an invalid id. |
-| `WorkflowSubmittedError` | `varmq: workflow already submitted` | Builder calls after `submit()`, or `submit()` on a workflow from `Workflow.open`. |
-| `WorkflowPlanError` | the messages of every problem, joined | `submit()` of a plan that has builder mistakes. |
+| `WorkflowSubmittedError` | `varmq: workflow already submitted` | `submit()` on a workflow from `Workflow.open`. A builder call after `submit()` only records this error. It reaches you inside a `WorkflowPlanError` on a later `submit()`. |
+| `WorkflowPlanError` | the messages of every problem, joined | `submit()` of a plan that has builder mistakes, including builder calls made after an earlier `submit()`. |
 | `DepFailedError` | `varmq: dependency failed` | `TaskContext.result` for a dependency that failed or was cancelled. |
 | `ResultTooLargeError` | `varmq: task result too large` | A task result is over the store's limit. The task fails. |
 | `ScopeMismatchError` | `varmq: queues are in different storage scopes` | A workflow has queues that do not share the store's scope. |
 | `ScopeRegisteredError` | `varmq: a workflow store is already registered for this scope` | `registerWorkflowStore` with another store for a scope. |
 | `InvalidStoreError` | `varmq: workflow store is missing or has an empty scope` | `registerWorkflowStore` with a missing store or an empty scope id. |
+| `HubError` | `varmq: hub ...` text of the problem | `HubClient.connect()` with a bad config or when already connected, and the errors that the client passes to its `onError` callback. Its `kind` field names the cause. [vartop](/typescript/operations/vartop/) covers the hub client. |
+| `HubStatusError` | `varmq: hub <op>: <code> <status text>` | The hub answers a request with an unexpected status. It extends `HubError`, has `kind` `status`, and adds `op` and `code`. |
 
 [Workflows](/typescript/guides/workflows/) covers the workflow errors. [Persistence](/typescript/persistence/overview/) covers the storage errors.
 
@@ -147,10 +149,10 @@ A refused acknowledgement leaves the job open. Its item stays pending in the ada
 ## Differences from Go
 
 - Go exports sentinel variables and you match them with `errors.Is`. TypeScript exports error classes and you match them with `instanceof`.
-- There is no panic. A thrown error, a rejected promise or, for `ErrWorker`, a returned `Error` reaches the handle, `errs()` and the handler.
+- Go recovers a panic and reports it as an error. TypeScript has no panic. A thrown error, a rejected promise or, for `ErrWorker`, a returned `Error` reaches the handle, `errs()` and the handler.
 - `worker.errs()` is an `AsyncIterable`, not a channel. Like Go's channel it holds one error and drops the rest.
 - The ack, reject and cast failures are plain `Error` values with the same messages. Go has `ErrAcknowledgeJob`, `ErrFailedToCastJob` and `ErrFailedToDequeue`.
-- `job.close()` on a job that already closed returns `false`. It does not throw.
+- `job.close()` on a job that already closed returns `false`. Go returns `ErrJobAlreadyClosed`.
 - A durable `add` rejects with the adapter's error when `enqueue` rejects. Go's `Enqueue` returns a `bool`.
 - `ErrParseJob` becomes `JobParseError`. It wraps a malformed JSON payload or a bad status, with `cause`.
 

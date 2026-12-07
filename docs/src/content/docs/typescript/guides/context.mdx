@@ -112,6 +112,5 @@ console.log(`durable: ${((await remote!.err()) as Error).constructor.name}`)
 - Go's `Context()` of a worker is `worker.signal`. A handler's `job.Context()` is `job.signal`.
 - Waits take `{ signal }`. Go has `WaitContext(ctx)`.
 - A refused cancelled finish on shared storage leaves the job closed with no ack. Go restores the ack in that case.
-- A signal that aborts while the worker is `Paused` or `Pausing` also stops it.
 
 The Go page is [Context](/guides/context/).

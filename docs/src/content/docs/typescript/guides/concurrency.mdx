@@ -73,6 +73,6 @@ Move heavy work to `worker_threads` or a child process, and `await` it from the 
 - Go's goroutine pool options do not exist: the idle worker ratio and the idle expiry have no TypeScript counterpart.
 - `numIdleWorkers` is the number of free concurrency slots. In Go it is the number of idle goroutines.
 - A CPU-bound synchronous handler blocks the process. Go runs it on its own goroutine.
-- The concurrency is a number or the `concurrency` option. A huge value is lowered to 2^31 - 1.
+- The concurrency is a number or the `concurrency` option. A huge value is lowered to 2^31 - 1. Go clamps it to 2^32 - 1.
 
 The Go page is [Concurrency](/guides/concurrency/).

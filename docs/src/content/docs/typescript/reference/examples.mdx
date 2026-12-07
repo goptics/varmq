@@ -52,7 +52,7 @@ bun examples/basic.ts
 
 The `example` script runs a file for you: `npm run example -- examples/basic.ts`. It needs Node 22.18 or newer, or Bun.
 
-The durable examples (`persistent.ts`, `remote-job.ts` and `cancel.ts`) use `fake-store.ts`. They need no server.
+The durable examples (`persistent.ts`, `remote-job.ts` and `cancel.ts`) use `fake-store.ts`. They need no server. `fake-store.ts` is an example file in the repository, not a package export. Copy it, or write your own adapter, to use it in your code.
 
 ## Differences from Go
 

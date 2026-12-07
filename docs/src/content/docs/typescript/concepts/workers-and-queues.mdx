@@ -81,7 +81,7 @@ To get jobs to more than one worker, use a different source:
 
 ## Differences from Go
 
-- The worker classes have the binder methods themselves. Overloads of `withQueue` and `withPriorityQueue` pick the facade from the storage you pass.
+- `Worker`, `ErrWorker` and `ResultWorker` have the binder methods themselves: `bindQueue`, `bindPriorityQueue`, `withQueue`, `withPriorityQueue` and `withTopic`. Go's `NewWorker` returns a separate binder. Overloads of `withQueue` and `withPriorityQueue` pick the facade from the storage you pass.
 - The concurrency and strategy go in one options object: `new Worker(handler, { concurrency, strategy })`. A plain number also works for the concurrency.
 - Queue ranking is `QueueOptions.priority` on the bind call. `withTopic` takes `TopicSubscribeOptions.priority`.
 - No storage adapters ship with the package.

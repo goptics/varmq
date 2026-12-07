@@ -62,13 +62,13 @@ await wf.status()  /  wf.cancel()  /  Workflow.open(store, id)
 - `after` and the other task methods return the same task, so you can chain them.
 - Task job ids are `wf:<workflow>:<task>`. An undo job adds `:undo`. A plain `add` with the `wf:` prefix is refused.
 - Builder mistakes are recorded, and `submit` rejects with a `WorkflowPlanError` that lists every problem. The mistakes are a bad name, an unknown queue and a dependency on a later task. A failed submit leaves the workflow unsubmitted, so you can fix it and submit again.
-- Builder calls after `submit` record a `WorkflowSubmittedError`.
+- A builder call after `submit` does not throw. It records a `WorkflowSubmittedError`, and that error appears in the `WorkflowPlanError` of a later `submit()`.
 
 ### When a dependency fails
 
 A task whose dependency failed or was cancelled is cancelled too, and so are the tasks that depend on it. `task.always()` changes that. An `always()` task runs once its dependencies have ended, even if one failed or was cancelled. It can read `ctx.failed(dep)` to see which one.
 
-A failed task whose dependents are all `always()` tasks does not fail the workflow. `failFast: true` cancels every waiting task at the first failure that no `always()` task absorbs. A pending task is cancelled when a worker takes it. A task that already runs finishes. `always()` tasks still run.
+A failed task that has at least one dependent, where every dependent is an `always()` task, does not fail the workflow. A failed task with no dependents does fail it. `failFast: true` cancels every waiting task at the first failure that no `always()` task absorbs. A pending task is cancelled when a worker takes it. A task that already runs finishes. `always()` tasks still run.
 
 ### Which queues a task can use
 
@@ -93,7 +93,7 @@ Reading a failed dependency throws `DepFailedError`. Reading one that left no re
 
 `await wf.wait()` resolves with the final `WorkflowRecord`. It polls the store, every 50 ms by default. `pollMs` changes the period. A store read error rejects the wait early. `wait({ signal })` rejects with the signal's reason when the signal aborts.
 
-`await wf.status()` returns the current record. `Workflow.open(store, id)` makes a handle to a workflow that was submitted before, in this process or another. On that handle you can call `status()`, `wait()` and `cancel()`. `add` and `submit` fail with `WorkflowSubmittedError`. An invalid id gives a handle whose calls fail with `WorkflowNotFoundError`.
+`await wf.status()` returns the current record. `Workflow.open(store, id)` makes a handle to a workflow that was submitted before, in this process or another. On that handle you can call `status()`, `wait()` and `cancel()`. `submit()` on that handle throws `WorkflowSubmittedError`. An `add` on it does not throw. An invalid id gives a handle whose calls fail with `WorkflowNotFoundError`.
 
 ## Workflow states
 

@@ -18,7 +18,6 @@ VarMQ for TypeScript ports Go VarMQ v1.11.0. A reader who knows one finds the sa
 - **Storage adapters.** None ship. Persistent and distributed queues take an adapter that you supply. The Redis key, script and retention sections of the storage spec have no counterpart here.
 - **The goroutine pool.** The idle worker ratio and idle expiry options do not apply, because JavaScript runs handlers on one thread.
 - **Go race fixes.** Fixes for data races between goroutines have no counterpart, because there is one thread.
-- **Built-in worker-thread execution.** It is not part of this release. Run CPU-heavy work in a `worker_threads` Worker and `await` it.
 
 ## Documented differences
 
