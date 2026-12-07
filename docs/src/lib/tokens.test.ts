@@ -88,23 +88,30 @@ for (const lang of [undefined, ...declared]) {
 				['--title on --paper', ratio(t('--title'), paper), 4.5],
 				['--signal-ink on --signal', ratio(t('--signal-ink'), t('--signal')), 7.36],
 				['--panel-accent on --panel', ratio(t('--panel-accent'), t('--panel')), 4.5],
+				['--brand-ink on --brand', ratio(t('--brand-ink'), t('--brand')), 4.5],
 			];
 			for (const [what, got, floor] of floors) assert.ok(got >= floor, `${what}: ${got.toFixed(2)} < ${floor}`);
 		});
 	}
 }
 
-// The language switch marks each option with its own accent (--lang-<id>), whatever the page's language.
+// The language switch marks each option with its own accent (--lang-<id>), whatever the page's language. Surfaces
+// (fd-theme.css, "Language switch"): the button is --chrome at rest and open, the popover is a portal on :root, so
+// --paper, and an option under the pointer is --chrome. Its mark is the page's own --brand.
 for (const theme of ['light', 'dark']) {
-	test(`${theme}: --lang-* equal each --brand and read on every language's chrome`, () => {
+	test(`${theme}: --lang-* equal each --brand and read on every real surface of the switch`, () => {
 		const th: Ctx = theme === 'dark' ? { 'data-theme': 'dark' } : {};
 		for (const { id } of languages) {
 			const mark = token(`--lang-${id}`, th);
 			assert.equal(mark, token('--brand', { ...th, 'data-lang': id }), `--lang-${id} drifted from --brand`);
 			for (const page of declared) {
-				const chrome = rgb(token('--chrome', { ...th, 'data-lang': page }));
-				const got = ratio(rgb(mark), chrome);
-				assert.ok(got >= 3, `--lang-${id} on ${page} chrome: ${got.toFixed(2)} < 3`);
+				const ctx = { ...th, 'data-lang': page };
+				const surfaces: [string, string][] = [['popover --paper', '--paper'], ['option hover --chrome', '--chrome']];
+				if (page === id) surfaces.push(['button --chrome', '--chrome']);
+				for (const [what, name] of surfaces) {
+					const got = ratio(rgb(mark), rgb(token(name, ctx)));
+					assert.ok(got >= 3, `--lang-${id} on ${page} page, ${what}: ${got.toFixed(2)} < 3`);
+				}
 			}
 		}
 	});

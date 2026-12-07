@@ -14,6 +14,8 @@ const CODE_STEPS = 'virtual:code-steps';
 
 export default defineConfig({
 	site: 'https://varmq.goptics.org',
+	// Static meta-refresh page; works on GitHub Pages and the preview Worker alike.
+	redirects: { '/typescript': '/typescript/start/introduction/' },
 	// `:::note` and `:::caution` are directives (remarkDirectiveAdmonition below).
 	markdown: { processor: satteri({ features: { gfm: true, directive: true } }) },
 	vite: {

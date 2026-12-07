@@ -182,7 +182,7 @@
 }
 
 /* ---- Languages ----
-   A docs page's accent is its language's: <html data-lang> (layouts/Base.astro). `/`, 404 and the logo keep the green.
+   A docs page's accent is its language's: <html data-lang> (layouts/Base.astro). `/` and 404 keep the green; the logo follows the accent.
    Accent tokens only; light tints keep the green's OKLCH lightness and chroma at the language's hue. Ink, dark paper,
    panels, amber and --tk-* stay. Floors: lib/tokens.test.ts; values and ratios: docs/DESIGN.md, "Languages".
    Must stay last: equal specificity with the theme blocks above, so order decides. */
@@ -258,7 +258,7 @@
 	--accent-text: #2563a8;
 	--brand: #3178c6;
 	--brand-hover: #3e84d3;
-	--brand-ink: #030a14;
+	--brand-ink: #00040a;
 	--brand-on-dark: #6fb0f5;
 	--brand-hover-on-dark: #7bbdff;
 	--brand-on-light: #3178c6;

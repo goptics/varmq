@@ -256,13 +256,15 @@ input[aria-controls='fd-search-list']:focus-visible {
 :is(#nd-sidebar, #nd-sidebar-mobile) button[aria-haspopup='dialog'] {
 	border-color: var(--chrome-rule);
 	border-radius: var(--corner);
-	background: var(--chrome-2);
+	background: var(--chrome);
 	color: var(--chrome-ink);
 	box-shadow: none;
 }
 
+/* ponytail: the mark is >= 3:1 on --chrome and --paper only (--chrome-2 and -3 are too dark for the Go cyan), so
+   hover and open change the border, not the fill. lib/tokens.test.ts holds the surfaces. */
 :is(#nd-sidebar, #nd-sidebar-mobile) button[aria-haspopup='dialog']:is(:hover, [data-state='open']) {
-	background: var(--chrome-3);
+	border-color: var(--chrome-ink-2);
 }
 
 /* The mark takes its language's accent: the open page's on the button, the option's own in the list (the list is a
@@ -293,7 +295,7 @@ button[aria-haspopup='dialog'] .lang-mark {
 }
 
 [data-radix-popper-content-wrapper] a[data-lang]:hover {
-	background: var(--chrome-3);
+	background: var(--chrome);
 }
 
 [data-radix-popper-content-wrapper] a[data-lang='go'] .lang-mark {
