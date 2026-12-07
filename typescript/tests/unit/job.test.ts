@@ -293,6 +293,10 @@ describe("serialization", () => {
       plain: `"id":"j"`,
       "plain null fields": `"id":"j","wf":null,"task":null,"undo":null`,
       "dotted I: Go does not fold": `"id":"wf:w:a","wf":"w","task":"a","İd":"x","ıd":"y"`,
+      "plain, ID key": `"id":"j","ID":"x"`,
+      "plain, Undo false": `"id":"j","Undo":false`,
+      "plain, Wf empty": `"id":"j","Wf":""`,
+      "plain, Task null": `"id":"j","Task":null`,
     }
     for (const [name, fields] of Object.entries(ok)) {
       assert.doesNotThrow(() => parseStoredJob(env(fields)), name)
@@ -320,6 +324,7 @@ describe("serialization", () => {
       "no task": `"id":"wf:w:b","wf":"w"`,
       "null wf": `"id":"wf:w:g","wf":null,"task":"g"`,
       "undo without wf": `"id":"j","undo":true`,
+      "Undo key without wf": `"id":"j","Undo":true`,
       "wf charset": `"id":"wf:bad id!:a","wf":"bad id!","task":"a"`,
       "task charset": `"id":"wf:w:a/b","wf":"w","task":"a/b"`,
       "wf too long": `"id":"wf:${wf128}w:a","wf":"${wf128}w","task":"a"`,
@@ -332,5 +337,31 @@ describe("serialization", () => {
     for (const [name, fields] of Object.entries(bad)) {
       assert.throws(() => parseStoredJob(env(fields)), /bad workflow tag/, name)
     }
+    assert.strictEqual(parseStoredJob(env(ok["plain, ID key"]!)).id, "j", "the exact id, as Lua envid reads it")
+  })
+
+  // Go's encoding/json: folded keys set the field, last wins, null is a no-op, a wrong type fails.
+  test("parseStoredJob reads id, status, data and enqueued_at as Go decodes them", () => {
+    const parse = (o: string) => parseStoredJob(`{${o}}`)
+    assert.strictEqual(parse(`"id":"j","status":"Queued","Status":"Closed"`).isClosed, true)
+    assert.strictEqual(parse(`"id":"j","status":"Closed","Status":null`).isClosed, true)
+    assert.strictEqual(parse(`"id":"j","status":"Queued","\u017ftatus":"Closed"`).isClosed, true)
+    assert.strictEqual(parse(`"id":"j","Status":"Queued"`).status, "Queued")
+    assert.strictEqual(parse(`"id":"j","status":"Queued","data":1,"Data":2`).data, 2)
+    assert.strictEqual(parse(`"id":"j","status":"Queued","data":1,"Data":null`).data, null)
+    assert.doesNotThrow(() => parse(`"id":"j","status":"Queued","enqueued_at":null`))
+    assert.doesNotThrow(() => parse(`"id":"j","status":"Queued","enqueued_at":1700000000000`))
+
+    for (const o of [
+      `"id":5,"status":"Queued"`,
+      `"id":"j","ID":5,"status":"Queued"`,
+      `"id":"j","status":"Queued","STATUS":5`,
+      `"id":"j","status":"Queued","enqueued_at":1.5`,
+      `"id":"j","status":"Queued","enqueued_at":"1"`,
+      `"id":"j","status":"Queued","Enqueued_At":"x"`,
+    ]) {
+      assert.throws(() => parse(o), /stored job: bad/, o)
+    }
+    assert.throws(() => parse(`"id":"j","status":null`), /not a job view/)
   })
 })

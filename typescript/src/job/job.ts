@@ -504,20 +504,50 @@ function tagMatches(tag: { wf?: string; task?: string; undo?: boolean }, id: str
   return validWorkflowId(tag.wf) && validTaskName(tag.task ?? "") && id === want
 }
 
-const tagKeys = new Set(["id", "wf", "task", "undo"])
+// Envelope keys Go's jobView decodes, and the JSON types it takes for each (null always: a no-op).
+const isString = (v: unknown) => typeof v === "string"
+const goFields = new Map<string, (v: unknown) => boolean>([
+  ["id", isString],
+  ["status", isString],
+  ["data", () => true],
+  // Go reads int64 from the literal: 1.0 and 1e3 fail there, pass here (JSON.parse loses the text)
+  ["enqueued_at", (v) => typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= 2 ** 63],
+  ["wf", isString],
+  ["task", isString],
+  ["undo", (v) => typeof v === "boolean"],
+])
+
+// Go's encoding/json key fold (SimpleFold orbits) onto ASCII names: case, long s, Kelvin K.
+const foldKey = (k: string): string => k.replace(/\u017f/g, "s").replace(/\u212a/g, "k").toLowerCase()
 
 /**
- * Whether the envelope's tag fields read the same in Go varmq and redisq Lua (spec 3):
- * wf, task string or null; undo boolean or null; no key that Go's encoding/json folds
- * onto id, wf, task or undo ("ID", "taſk", "tasK" (Kelvin)): cjson reads keys exactly.
+ * The envelope as Go's encoding/json reads it (spec 3): every key that folds onto a field
+ * ("Status", "ta\u017fk") sets it, the last one wins, null leaves it unset (data: sets null),
+ * a wrong type fails the decode. Throws where Go fails. Tag fields must also read the same in
+ * redisq's Lua, which reads keys exactly: a folded id/wf/task/undo key next to a set tag
+ * (wf, task, undo not null, "", false) is refused. A plain job keeps the exact id (Lua envid).
+ * Known gap: a repeated exact key keeps its first position in JSON.parse, so
+ * {"status":"A","Status":"B","status":"C"} reads B here, C in Go.
  */
-function tagFieldsExact(view: Record<string, unknown>): boolean {
-  for (const k of Object.keys(view)) {
-    const f = k.replace(/\u017f/g, "s").replace(/\u212a/g, "k").toLowerCase()
-    if (f !== k && tagKeys.has(f)) return false
+function goEnvelope(view: Record<string, unknown>): { status: unknown; data: unknown } {
+  let status: unknown
+  let data: unknown
+  let tagged = false
+  let folded = false
+  for (const [k, v] of Object.entries(view)) {
+    const f = foldKey(k)
+    const typed = goFields.get(f)
+    if (!typed) continue
+    const tag = f === "wf" || f === "task" || f === "undo"
+    if (v !== null && !typed(v)) throw new Error(tag ? "bad workflow tag" : `stored job: bad ${f}`)
+    if (f === "status" && v !== null) status = v
+    else if (f === "data") data = v
+    if (!tag && f !== "id") continue
+    if (f !== k) folded = true
+    if (tag && v != null && v !== "" && v !== false) tagged = true
   }
-  const str = (v: unknown) => v == null || typeof v === "string"
-  return str(view.wf) && str(view.task) && (view.undo == null || typeof view.undo === "boolean")
+  if (tagged && folded) throw new Error("bad workflow tag")
+  return { status, data }
 }
 
 // No JSON form is an error; a function or undefined leaves no result. Size is the store's to judge.
@@ -537,26 +567,26 @@ const validStatuses: readonly JobStatus[] = ["Created", "Queued", "Processing", 
 export function parseStoredJob(payload: string): JobCell {
   const view = JSON.parse(payload) as {
     id?: string
-    status?: string
-    data?: unknown
     wf?: string
     task?: string
     undo?: boolean
   }
 
-  if (view === null || typeof view !== "object" || typeof view.status !== "string") {
+  if (view === null || typeof view !== "object" || Array.isArray(view)) {
     throw new Error("stored job is not a job view")
   }
-  if (!validStatuses.includes(view.status as JobStatus)) {
-    throw new Error(`invalid status: ${view.status}`)
+  const { status, data } = goEnvelope(view)
+  if (typeof status !== "string") throw new Error("stored job is not a job view")
+  if (!validStatuses.includes(status as JobStatus)) {
+    throw new Error(`invalid status: ${status}`)
   }
 
   const id = typeof view.id === "string" ? view.id : ""
-  if (!tagFieldsExact(view) || !tagMatches(view, id)) throw new Error("bad workflow tag")
+  if (!tagMatches(view, id)) throw new Error("bad workflow tag")
 
-  const cell = new JobCell(view.data, id)
+  const cell = new JobCell(data, id)
   if (view.wf) cell.setTask({ wf: view.wf, task: view.task!, ...(view.undo ? { undo: true } : {}) })
-  cell.restoreStatus(view.status as JobStatus)
+  cell.restoreStatus(status as JobStatus)
   return cell
 }
 
