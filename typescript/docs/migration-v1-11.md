@@ -25,6 +25,7 @@ Public types come from `dist/index.d.ts`. Members tagged `@internal` in the sour
 | `worker.metrics.submitted`, `incSubmitted` | counted submitted jobs | removed. Metrics are `completed`, `successful`, `failed` | Read `queue.submitted` per queue. |
 | `IDedupQueue`, `IDedupPriorityQueue` | optional dedup interfaces | removed; `enqueueOnce` is required on `IQueue` and `IPriorityQueue` | Add `enqueueOnce` to custom in-memory storage. |
 | `IPersistentQueue.reject(ackId, reason)` | absent; a failed job was acknowledged | required: a failed job is `reject`ed with the error text | Implement `reject` (settle as failed, never requeue). |
+| Unknown or settled ack id | unspecified; `false` read as a failed ack | `acknowledge`, `reject`, `acknowledgeResult`, `acknowledgeCancelled` of an unknown or settled ack id resolve `true`; `false` only on refusal | Return `true` for an id you no longer hold; `false` only when storage refused and the item stays pending. |
 | `enqueue(payload, id)` dedup id | the job id | the dedup id: empty unless the caller gave a `jobId` | Dedup only on non-empty ids. Generated ids are never offered for dedup. |
 | `Source` interface | `len`, `next`, `nextAsync` | adds `exactLen(): Promise<number>` | Add `exactLen` to any custom `Source`. |
 | Binding storage | `withPersistentQueue`, `withDistributedQueue`, ... | `withQueue` / `withPriorityQueue` detect capabilities. The old names are removed | Switch to `withQueue` / `withPriorityQueue`. |

@@ -41,11 +41,14 @@ class Store implements IPersistentQueue {
     this.pops++
     return (await this.popMany(1)).items[0] ?? null
   }
+  // An unknown or settled ack id is success too: false only on refusal.
   acknowledge(ackId: string): Promise<boolean> {
-    return Promise.resolve(this.pending.delete(ackId))
+    this.pending.delete(ackId)
+    return Promise.resolve(true)
   }
   reject(ackId: string): Promise<boolean> {
-    return Promise.resolve(this.pending.delete(ackId))
+    this.pending.delete(ackId)
+    return Promise.resolve(true)
   }
   len(): Promise<number> {
     return Promise.resolve(this.items.length + this.pending.size)
