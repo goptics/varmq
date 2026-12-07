@@ -228,3 +228,43 @@
 	--brand: var(--brand-on-dark);
 	--brand-hover: var(--brand-hover-on-dark);
 }
+
+/* TypeScript: the official TypeScript blue, #3178c6, hue 253. */
+:root[data-lang='typescript'] {
+	--paper: #ecf6ff;
+	--bar: #e0edfe;
+	--bar-2: #d5e4f6;
+	--rule: #c9d8ea;
+	--chrome: #e3f0ff;
+	--chrome-2: #d9e8fa;
+	--chrome-3: #cfdff3;
+	--chrome-rule: #c9d8ea;
+	--title: #2d4e75;
+
+	--signal: #6fb0f5;
+	--signal-ink: #030a14;
+	--accent-text: #2563a8;
+	--brand: #3178c6;
+	--brand-hover: #3e84d3;
+	--brand-ink: #030a14;
+	--brand-on-dark: #6fb0f5;
+	--brand-hover-on-dark: #7bbdff;
+	--brand-on-light: #3178c6;
+	--panel-accent: #8cc2ff;
+	--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23030a14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+:root[data-lang='typescript'][data-theme='dark'] {
+	--paper: #08130f;
+	--bar: #0e1d18;
+	--bar-2: #142821;
+	--rule: #1f3831;
+	--chrome: #0c1814;
+	--chrome-2: #12231d;
+	--chrome-3: #183029;
+	--chrome-rule: #1f3831;
+	--title: #8cc2ff;
+	--accent-text: #8cc2ff;
+	--brand: var(--brand-on-dark);
+	--brand-hover: var(--brand-hover-on-dark);
+}

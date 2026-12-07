@@ -38,17 +38,17 @@ All text pairs pass WCAG AA in both themes. The lowest is `--accent-text` on the
 
 A docs page's accent is its language's. `layouts/Base.astro` writes `<html data-lang>` at build time (`langOf()` in `lib/languages.ts`), so the first paint has it. `/` and 404 have no `data-lang` and keep the logo green. The logo is one inline SVG (`components/fd/layout.tsx`): its mark and "MQ" are `--brand`, so cyan on a Go docs page, and its lettering is `--logo-ink` (`#15181d` light, `#eef1f5` dark, the files'). `favicon.svg` and `og.png` stay green. `tokens.css` has one pair of blocks per language at its end, `:root[data-lang='id']` and `:root[data-lang='id'][data-theme='dark']`. They change accent tokens only: `--brand*`, `--signal`, `--signal-ink` and `--brand-ink` (one ink), `--accent-text`, `--title`, `--panel-accent`, `--tick`, and in light the faint tints (`--paper`, `--bar*`, `--rule`, `--chrome*`) at the green's OKLCH lightness and chroma, in the language's hue. Ink, dark paper and chrome, panels, amber, danger and `--tk-*` stay. The dark block restates the dark paper and chrome, or the light block would win in dark. `lib/tokens.test.ts` holds the floors, measured on the real surfaces: a mark on `--paper` 3:1; text on `--paper` and on the sidebar's current row (18% `--signal` over `--chrome`) 4.5:1; `--signal-ink` on `--signal` 7.36:1, today's green.
 
-| Token | Green (`/`, 404) | Go light | Go dark |
-|---|---|---|---|
-| `--brand` | `#2e9c7f` 3.1:1 | `#0093b8` 3.3:1 | `#00add8` 7.2:1 |
-| `--accent-text` (paper, row) | `#06735a` 5.4:1, 4.5:1 | `#006a86` 5.7:1, 4.6:1 | `#5dc9e2` 9.8:1, 7.1:1 |
-| `--signal`, `--brand-on-dark` | `#44bf9e` | `#00add8` | `#00add8` |
-| `--signal-ink` on `--signal` | `#04221a` 7.36:1 | `#010d13` 7.46:1 | `#010d13` 7.46:1 |
-| `--panel-accent` on `--panel` | `#5fd4b2` 9.8:1 | `#5dc9e2` 9.3:1 | `#5dc9e2` 9.3:1 |
-| `--title` on `--paper` | `#0f5a48` 7.5:1 | `#08556b` 7.7:1 | `#5dc9e2` 9.8:1 |
-| `--paper` | `#e9faf2` | `#e8f8ff` | `#08130f` |
+| Token | Green (`/`, 404) | Go light | Go dark | TypeScript light | TypeScript dark |
+|---|---|---|---|---|---|
+| `--brand` | `#2e9c7f` 3.1:1 | `#0093b8` 3.3:1 | `#00add8` 7.2:1 | `#3178c6` 4.1:1 | `#6fb0f5` 8.3:1 |
+| `--accent-text` (paper, row) | `#06735a` 5.4:1, 4.5:1 | `#006a86` 5.7:1, 4.6:1 | `#5dc9e2` 9.8:1, 7.1:1 | `#2563a8` 5.6:1, 4.7:1 | `#8cc2ff` 10.2:1, 7.1:1 |
+| `--signal`, `--brand-on-dark` | `#44bf9e` | `#00add8` | `#00add8` | `#6fb0f5` | `#6fb0f5` |
+| `--signal-ink` on `--signal` | `#04221a` 7.36:1 | `#010d13` 7.46:1 | `#010d13` 7.46:1 | `#030a14` 8.7:1 | `#030a14` 8.7:1 |
+| `--panel-accent` on `--panel` | `#5fd4b2` 9.8:1 | `#5dc9e2` 9.3:1 | `#5dc9e2` 9.3:1 | `#8cc2ff` 9.6:1 | `#8cc2ff` 9.6:1 |
+| `--title` on `--paper` | `#0f5a48` 7.5:1 | `#08556b` 7.7:1 | `#5dc9e2` 9.8:1 | `#2d4e75` 7.8:1 | `#8cc2ff` 10.2:1 |
+| `--paper` | `#e9faf2` | `#e8f8ff` | `#08130f` | `#ecf6ff` | `#08130f` |
 
-`#00add8` is the official Go cyan. TypeScript (`#3178c6`, the official blue) comes with its docs. The language switch is hidden while there is one language (`tabs={false}`).
+`#00add8` is the official Go cyan. `#3178c6` is the official TypeScript blue, hue 253. Its light tints are the green's OKLCH lightness and chroma at that hue; its `--brand-ink` and `--signal-ink` are one near-black blue, `#030a14` (4.4:1 on the light `--brand`). The language switch is hidden while there is one language (`tabs={false}`).
 
 ## Type
 
