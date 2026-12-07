@@ -527,10 +527,12 @@ const foldKey = (k: string): string => k.replace(/\u017f/g, "s").replace(/\u212a
  * redisq's Lua, which reads keys exactly: a folded id/wf/task/undo key next to a set tag
  * (wf, task, undo not null, "", false) is refused. A plain job's id reads as Go does (folded,
  * last wins); Lua envid reads the exact key, so a plain item with a folded id key gets a
- * different id in the scripts (dedup/cancel by id). Writers never emit one (spec 3).
- * Known gap: JSON.parse drops repeated identical keys, so {"status":"A","Status":"B",
- * "status":"C"} reads B here, C in Go; spec 3 lets readers differ there, since writers MUST
- * NOT emit repeated or folded keys.
+ * different id in the scripts (dedup/cancel by id). Writers never emit one (spec 3: each field
+ * under its exact key, once, never folded or repeated).
+ * Known gap: JSON.parse keeps one value per key (the first position, the last value), so
+ * {"status":"A","Status":"B","status":"C"} reads B here, C in Go, and
+ * {"id":"a","ID":"x","id":"b"} reads id x (Go and cjson read b). Spec 3 forbids writers from
+ * emitting folded or repeated keys, and lets readers differ there.
  */
 function goEnvelope(view: Record<string, unknown>): {
   status: unknown

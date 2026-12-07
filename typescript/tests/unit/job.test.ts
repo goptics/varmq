@@ -364,7 +364,7 @@ describe("serialization", () => {
     }
     assert.throws(() => parse(`"id":"j","status":null`), /not a job view/)
 
-    // BUG 1: tag fields take their final value, so a later empty/false key makes these plain.
+    // plain: tag from final values, so a later empty/false key makes these plain.
     for (const o of [
       `"id":"j","status":"Queued","data":1,"wf":"w","Wf":""`,
       `"id":"j","status":"Queued","data":1,"Wf":"w","wf":""`,
@@ -376,7 +376,7 @@ describe("serialization", () => {
       assert.strictEqual(job.taskTag(), undefined, o)
       assert.strictEqual(job.status, "Queued", o)
     }
-    // BUG 2: the plain id folds as Go reads it, last key wins.
+    // plain: id folds as Go, last key wins.
     assert.strictEqual(parse(`"id":"j","ID":"x","status":"Queued"`).id, "x")
     assert.strictEqual(parse(`"ID":"x","status":"Queued"`).id, "x")
     // Tagged items keep the exact-key rule.
