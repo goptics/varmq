@@ -1,0 +1,62 @@
+---
+title: Examples
+description: "Every example program in the repository, what it shows, and how to run one."
+---
+
+The repository has one runnable program for each main feature. Every example is run by the test suite of the package, so each one works as written.
+
+## Programs in these docs
+
+| To see | Open |
+| --- | --- |
+| A first worker and queue | [Quick start](/typescript/start/quick-start/) |
+| The three worker kinds | [Worker types](/typescript/guides/worker-types/) |
+| Priority queues, several queues on one worker | [Queues](/typescript/guides/queues/) |
+| `wait()` and stops | [Waiting](/typescript/guides/waiting/) |
+| `addAll` with `results()` and `errs()` | [Adding many jobs](/typescript/guides/adding-many/) |
+| Many queues on one worker | [Strategies](/typescript/guides/strategies/) |
+| Publish and subscribe | [Topics](/typescript/guides/topics/) |
+| A DAG with results between tasks | [Workflows](/typescript/guides/workflows/) |
+| Cancel a job | [Cancellation and AbortSignal](/typescript/guides/context/) |
+| A durable queue, producers and remote jobs | [Persistence and distribution](/typescript/persistence/overview/) |
+| The REST API, instance records, a hub client | [REST API](/typescript/operations/rest-api/), [Hub client](/typescript/operations/vartop/) |
+
+## Programs in the repository
+
+| File | Shows |
+| --- | --- |
+| [`basic.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/basic.ts) | plain, error and result workers |
+| [`priority.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/priority.ts) | priority queue ordering |
+| [`groups.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/groups.ts) | `addAll`, `results()`, `errs()` |
+| [`topic.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/topic.ts) | fan-out to two workers |
+| [`multi-queue.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/multi-queue.ts) | one worker, several queues, strategy |
+| [`lifecycle.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/lifecycle.ts) | pause, resume, tune, queue pause, stop |
+| [`persistent.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/persistent.ts) | durable queue over an adapter, exact pending count |
+| [`remote-job.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/remote-job.ts) | producer and consumer on shared storage, `openResultJob` |
+| [`cancel.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/cancel.ts) | in-memory and durable cancel |
+| [`workflow.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/workflow.ts) | DAG with results passed between tasks |
+| [`rest.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/rest.ts) | REST API through `nodeListener` |
+| [`instances.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/instances.ts) | instance records through an `InstanceRegistry` |
+| [`hub.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/hub.ts) | `HubClient` against a minimal hub |
+| [`fake-store.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/fake-store.ts) | an in-memory storage adapter, the reference for [adapters](/typescript/persistence/adapters/) |
+
+## Run an example
+
+Clone the repository and build the package. Then run one example from the `typescript` folder.
+
+```sh
+npm run build
+node --experimental-strip-types --no-warnings examples/basic.ts   # Node >= 22.18 needs no flag
+bun examples/basic.ts
+```
+
+The `example` script runs a file for you: `npm run example -- examples/basic.ts`. It needs Node 22.18 or newer, or Bun.
+
+The durable examples (`persistent.ts`, `remote-job.ts` and `cancel.ts`) use `fake-store.ts`. They need no server. `fake-store.ts` is an example file in the repository, not a package export. Copy it, or write your own adapter, to use it in your code.
+
+## Differences from Go
+
+- Go examples run with `go run`. TypeScript examples run with Node or Bun.
+- No example needs Redis or Docker, because no storage adapter ships. The durable examples use the in-memory `fake-store.ts`.
+
+The Go page is [Examples](/reference/examples/).

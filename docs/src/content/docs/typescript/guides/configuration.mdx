@@ -1,0 +1,121 @@
+---
+title: Configuration
+description: "Every option object and setDefault function in one place, with its default, what it does and the guide that covers it."
+---
+
+VarMQ takes its options as plain objects. You pass them when you create or bind something: a worker, a queue, a job or a topic. This page lists all of them, then explains how they combine. Each row links to the guide that covers the option in full.
+
+## Where each option goes
+
+| Type | Passed to |
+| --- | --- |
+| `WorkerOptions`, or a number for the concurrency | the second argument of `new Worker`, `new ErrWorker` or `new ResultWorker` |
+| `JobOptions` | `add`, after the data (and after the priority on a priority queue) |
+| `QueueOptions` | `bindQueue`, `bindPriorityQueue`, `withQueue`, `withPriorityQueue` |
+| `TopicOptions` | `new Topic` |
+| `TopicSubscribeOptions` | `worker.withTopic(topic, options)` |
+| `WaitOptions` | every wait, and `Workflow.wait` takes `{ signal }` too |
+| `WorkflowOptions` | `new Workflow(store, options)` |
+| `MemoryWorkflowStoreOptions` | `new MemoryWorkflowStore(options)` |
+
+Options for the REST handler and the hub client are in [REST API](/typescript/operations/rest-api/) and [vartop](/typescript/operations/vartop/).
+
+## Every option
+
+### WorkerOptions
+
+| Option | Default | What it does | Guide |
+| --- | --- | --- | --- |
+| `concurrency` | 1 | The most jobs the worker runs at once. A value below 1 means one per logical CPU. | [Concurrency](/typescript/guides/concurrency/#setting-the-limit) |
+| `strategy` | `"priority"` | Which bound queue or topic gives the worker its next job: `"priority"`, `"round-robin"`, `"max-len"` or `"min-len"`. | [Strategies](/typescript/guides/strategies/#choosing-a-strategy) |
+| `autoRun` | `true` | Whether the worker starts when it is created. With `false` it stays `Initiated` until you call `start()`. | [Waiting](/typescript/guides/waiting/) |
+| `signal` | none | An `AbortSignal`. Aborting it stops the worker from any state. Running jobs finish. Queued jobs stay for a restart. | [Cancellation and AbortSignal](/typescript/guides/context/#giving-a-worker-a-signal) |
+| `errorHandler` | none | A function `(worker, error) => void`, called synchronously for every handler failure and internal error. | [Errors](/typescript/guides/errors/#the-error-handler) |
+| `jobIdGenerator` | none: an empty id | A function that makes an id for each job added without one. A generated id is never checked for duplicates. On shared storage it must be unique everywhere. | [Job IDs](/typescript/guides/job-ids/#giving-a-job-an-id) |
+| `name` | none | A unique name. A named worker is registered for the REST API, the inspection API and instance reports. An unnamed worker is not registered. | [REST API](/typescript/operations/rest-api/) |
+| `stoppedRetentionMs` | 60000 | How long a stopped named worker stays in the registry, in ms. `0` keeps it forever. A restart before the time cancels the removal. | [Production](/typescript/operations/production/) |
+
+`stoppedRetentionMs` has two edge cases. `NaN`, `Infinity` and `-Infinity` mean the default of 60 seconds. A value of 2^31 ms or more overflows `setTimeout`, and the worker is removed at once. Use `0` to keep a worker forever. A finite negative value means `0`.
+
+### QueueOptions
+
+| Option | Default | What it does | Guide |
+| --- | --- | --- | --- |
+| `priority` | the lowest rank | The rank of the queue among the sources of the worker under the `"priority"` strategy. A lower number goes first. Ties go to the queue bound first. | [Strategies](/typescript/guides/strategies/#priority-the-default) |
+| `capacity` | no limit | The most jobs the queue holds while they wait. `add` returns `null` when it is full. A value below 1 means no limit. | [Queues](/typescript/guides/queues/#capacity) |
+| `endedJobs` | 0 | How many ended jobs, with an id, an in-memory queue keeps for the inspection API. The most is 200. `0` keeps none. | [REST API](/typescript/operations/rest-api/) |
+
+### JobOptions
+
+| Option | Default | What it does | Guide |
+| --- | --- | --- | --- |
+| `jobId` | none | The id of the job. An in-memory queue refuses an `add` while a job with the same id waits. On a durable queue it is the identity of the job. | [Job IDs](/typescript/guides/job-ids/) |
+
+### TopicOptions and TopicSubscribeOptions
+
+| Option | Default | What it does | Guide |
+| --- | --- | --- | --- |
+| `capacity` (`TopicOptions`) | no limit | The most unread payloads of the slowest subscription. `publish` returns `false` when it is reached. | [Topics](/typescript/guides/topics/#capacity) |
+| `priority` (`TopicSubscribeOptions`) | the lowest rank | The rank of the subscription among the sources of the worker. | [Topics](/typescript/guides/topics/#priority-and-strategy) |
+
+### WaitOptions and workflows
+
+| Option | Default | What it does | Guide |
+| --- | --- | --- | --- |
+| `signal` (`WaitOptions`) | none | Aborting it rejects the wait with the signal's reason. | [Waiting](/typescript/guides/waiting/#waiting-with-a-time-limit) |
+| `id`, `failFast`, `undoOnCancel`, `pollMs` (`WorkflowOptions`) | generated id, `false`, `true`, 50 | The workflow id, failing fast, undo on cancel and the poll period of `wait()`. | [Workflows](/typescript/guides/workflows/) |
+| `resultLimit`, `retentionMs` (`MemoryWorkflowStoreOptions`) | 64 KiB, 7 days | The largest task result and how long an ended workflow stays. | [Workflows](/typescript/guides/workflows/#stores-and-scopes) |
+
+## Options and positional arguments
+
+The second argument of a worker constructor is a number or a `WorkerOptions` object.
+
+| Argument | What it does |
+| --- | --- |
+| a number | sets the concurrency, like the `concurrency` option. A value below 1 means one per logical CPU. |
+| a `WorkerOptions` object | sets each option that it has |
+| nothing | uses the defaults |
+
+```ts
+// 4 is the concurrency.
+const a = new Worker<string>(() => {}, 4)
+
+// The same, with a name and a delayed start.
+const b = new Worker<string>(() => {}, { concurrency: 4, name: "mailer", autoRun: false })
+```
+
+An option that you leave out, or set to `undefined`, takes its default. A number below 1 means one per logical CPU wherever it is given: as the argument, in `concurrency`, in `configureDefaults` and in `tunePool`. A fraction is rounded down. A value above 2^31 - 1 is lowered to it.
+
+## The setDefault functions
+
+Some options have a function that sets the default for workers that you create after the call. A call changes only the workers created after it. An option that you pass to a worker still overrides the default.
+
+| Function | Sets the default of |
+| --- | --- |
+| `configureDefaults({ concurrency, strategy })` | `concurrency` and `strategy`. A field that is `undefined` keeps its value |
+| `setDefaultJobIdGenerator(fn)` | `jobIdGenerator`. `null` goes back to no ids |
+| `setDefaultErrorHandler(fn)` | `errorHandler`. `null` clears it |
+| `setDefaultSignal(signal)` | `signal`. `null` clears it |
+| `setDefaultStoppedRetention(ms)` | `stoppedRetentionMs`, with the same rules as the option |
+
+```ts
+configureDefaults({ concurrency: 8 })
+setDefaultErrorHandler((worker, error) => console.log(`${worker.name}: ${error.message}`))
+
+const emails = new ErrWorker<string>(() => null, { name: "emails" }) // 8 at once, the handler above
+const reports = new ResultWorker<string, number>((job) => job.data.length, 2) // 2 at once, the handler above
+```
+
+- **They write process-wide values.** Call them once at start-up, before you create workers.
+- **Some options have no default function:** `autoRun`, `name`, and the job, queue, topic, wait and workflow options.
+- **The `defaults` object** holds the current values: `concurrency`, `strategy`, `jobIdGenerator`, `errorHandler`, `signal` and `stoppedRetentionMs`. Read it. Change it with the functions above.
+
+## Differences from Go
+
+- Options are plain objects. Go uses functions such as `WithConcurrency` and `WithAutoRun`, and a `config ...any` list.
+- A number sets the concurrency. Go also takes a positional string as the worker name. TypeScript has no positional name. Use `name`.
+- Go's `Default*` functions become `configureDefaults` and the `setDefault*` functions. There are no `DefaultAutoRun` or `DefaultName` in either language.
+- The idle goroutine options of Go (idle worker ratio and expiry) do not apply. There is no goroutine pool.
+- `stoppedRetentionMs` and the `signal` option have the edge cases above. Go's registry keeps a stopped worker for any duration.
+
+The Go page is [Configuration](/guides/configuration/).

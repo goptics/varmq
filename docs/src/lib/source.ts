@@ -3,6 +3,7 @@ import { loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { toFumadocsSource } from '@fumadocs/astro/source';
+import { langOf, langRoot, type LangId } from './languages';
 
 export const source = loader({
 	source: toFumadocsSource(await getCollection('docs'), await getCollection('meta')),
@@ -26,11 +27,11 @@ export function withSlash(url: string): string {
 }
 
 /**
- * The sidebar, with a page's `sidebar.label` in its frontmatter in place of its title where it has one. The folder of
+ * The sidebar of one language, with a page's `sidebar.label` in its frontmatter in place of its title where it has one. The folder of
  * the `current` page starts open: Fumadocs cannot find it, since the tree's URLs end with a slash and it drops the slash
  * from the page's address before it compares them.
  */
-export function sidebarTree(current?: string): PageTree.Root {
+export function sidebarTree(current?: string, lang: LangId = 'go'): PageTree.Root {
 	const tree = source.getPageTree();
 	const labels = new Map(
 		source
@@ -45,7 +46,13 @@ export function sidebarTree(current?: string): PageTree.Root {
 			const children = relabel(node.children);
 			return { ...node, children, defaultOpen: children.some((c) => c.type === 'page' && c.url === `${current}/`) };
 		});
-	return { ...tree, children: relabel(tree.children) };
+	return { ...tree, children: relabel(langRoot(tree, lang).children) };
+}
+
+/** Language of the page at `url` (with or without a trailing slash). Unknown page -> 'go'. */
+export function langOfUrl(url: string): LangId {
+	const page = source.getPage(url.split('/').filter(Boolean));
+	return page ? langOf(page.path) : 'go';
 }
 
 /**
@@ -69,5 +76,5 @@ export function banner(url: string): { id: string; label: string } {
 			}
 		}
 	};
-	return find(source.getPageTree().children, '') ?? { id: 'DOCS', label: '' };
+	return find(langRoot(source.getPageTree(), langOfUrl(url)).children, '') ?? { id: 'DOCS', label: '' };
 }

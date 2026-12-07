@@ -1,0 +1,70 @@
+---
+title: Metrics
+description: "Read the three counters of a worker, the submitted count of a queue, and what each one counts."
+---
+
+Every worker keeps three counters over its lifetime. `worker.metrics` returns them. They tell you how many jobs the worker ran and how the jobs ended, without tracking the jobs yourself.
+
+## The three counters
+
+`Metrics` has three read-only properties. Each is a number.
+
+| Property | Counts |
+| --- | --- |
+| `completed` | jobs that finished processing, whether they succeeded or failed |
+| `successful` | jobs whose handler returned without an error |
+| `failed` | jobs whose handler threw, rejected or returned an error |
+
+A job that runs counts once in `completed` and once in `successful` or `failed`. After the worker goes idle, `completed` equals `successful` plus `failed`, unless you called `reset()` part of the way through.
+
+Only a job that ran counts. A job that was closed or [cancelled](/typescript/guides/context/#cancelling-a-job) before it started counts in none of them. A job removed by `purge()` does not count either.
+
+## Jobs a queue received
+
+A worker does not count the jobs that its queues receive. Each queue counts them itself, because several workers or processes can share storage. `queue.submitted` is the number of jobs the queue accepted. A refused `add` does not count. The REST API reports it as `totals.submitted` of a queue, under `/queues`. [REST API](/typescript/operations/rest-api/) covers that.
+
+## Reading them
+
+The program below adds three jobs to an error worker. The job with the value 2 returns an error. It waits until the worker has drained, then reads the counters.
+
+```ts
+const worker = new ErrWorker<number>((job) => (job.data === 2 ? new Error("job 2 failed") : null))
+const queue = worker.bindQueue()
+queue.add(1)
+queue.add(2)
+queue.add(3)
+await worker.wait()
+
+const { completed, successful, failed } = worker.metrics
+console.log(`completed ${completed}, successful ${successful}, failed ${failed}`)
+console.log(`submitted ${queue.submitted}`)
+```
+
+All three jobs completed. Two succeeded, and job 2 is the one failed job. So `completed` equals `successful` plus `failed`.
+
+- **The counters are cumulative.** They start at zero when the worker is created. Only `reset()` clears them. Pausing, stopping, restarting and purging do not change them.
+- **They cover this process.** The counters are in memory, and a restart of the process starts them at zero.
+- **Three reads are not one snapshot.** A job can finish between two reads. So the values you read while jobs run can be off by the jobs that finish between the reads.
+- **A job's `wait()` can return a moment before `completed` counts it.** The worker closes a finished job first. That releases the wait. It counts the job just after.
+
+## Reset
+
+`worker.metrics.reset()` sets all three counters to zero. It does not touch the queue or the jobs that run. A job that was running when you call it is counted when it finishes. So after a `reset()` in the middle of a run, the counters do not stay at zero. Call it when the worker is idle.
+
+```ts
+worker.metrics.reset()
+console.log(worker.metrics.completed) // 0
+```
+
+## Where else the counters appear
+
+The REST API reports the three counters of a named worker. Instance reports carry them too. See [REST API](/typescript/operations/rest-api/).
+
+## Differences from Go
+
+- The counters are properties: `metrics.completed`, `metrics.successful` and `metrics.failed`. Go has the methods `Completed()`, `Successful()` and `Failed()`.
+- `reset()` is a method, as `Reset()` is in Go.
+- `queue.submitted` is a property of the queue. Go removed `Metrics().Submitted()` and reads `totals.submitted` from the REST API.
+- A handler that throws, rejects or returns an `Error` counts as failed. There is no panic.
+
+The Go page is [Metrics](/guides/metrics/).

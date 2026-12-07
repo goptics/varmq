@@ -1,0 +1,82 @@
+---
+title: What is VarMQ
+description: "What VarMQ for TypeScript is, when to use it, and its worker and queue model."
+icon: CircleQuestionMark
+---
+
+VarMQ is a typed worker pool and job queue for TypeScript. You give a worker a handler and a concurrency limit, bind one or more queues to it, and add jobs to those queues. The worker runs each job through your handler, never more at the same time than the limit allows.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+```
+
+The package is the TypeScript port of Go [VarMQ](https://github.com/goptics/varmq) v1.11.0. It runs on Node and Bun, is ESM only and has no runtime dependencies.
+
+## When to use it
+
+Use VarMQ when a program has background work to run. It also lets you control how much of that work runs at the same time:
+
+- **Bounded concurrency with typed jobs.** A `Job<T>` carries your data type. A job can also return an error (`ErrWorker`) or a result (`ResultWorker`).
+- **Several sources, one pool.** One worker can take jobs from plain queues, priority queues and topics at the same time.
+- **Control at runtime.** Pause, resume, restart or resize a running worker.
+- **Jobs that outlive the process.** Persistent and distributed queues take a storage adapter that you supply. No adapter ships with the package.
+- **Fan-out.** Publish to a topic once and every subscribed worker gets its own job.
+- **Jobs that depend on other jobs.** A [workflow](/typescript/guides/workflows/) runs a task after the tasks it depends on and passes results between them.
+- **Inspection over HTTP.** The REST API lists workers and controls them. A hub client reports to [vartop](/typescript/operations/vartop/).
+
+## The model: a worker is a pool, a queue is a source
+
+VarMQ splits the work between two things.
+
+**A worker is the pool.** It owns your handler and the concurrency limit. The limit is an upper bound on handlers that run at once. JavaScript runs them on one thread, so handlers that wait on I/O overlap.
+
+**A queue is a source of jobs.** Each queue is bound to one worker. `queue.add()` puts a job in the queue and returns at once. The worker then hands waiting jobs to free slots. [How it works](/typescript/concepts/how-it-works/) describes this.
+
+## Where to read next
+
+| Area | Page |
+| --- | --- |
+| Binding queues, several queues on one worker | [Workers and queues](/typescript/concepts/workers-and-queues/) |
+| Job handles, ids, statuses, close and cancel | [Jobs](/typescript/concepts/jobs/) |
+| Worker states, pause, stop, restart | [Worker lifecycle](/typescript/concepts/lifecycle/) |
+| Plain, error and result workers | [Worker types](/typescript/guides/worker-types/) |
+| FIFO and priority queues, sync and async facades, pending counts | [Queues](/typescript/guides/queues/) |
+| Waits and `AbortSignal` | [Waiting](/typescript/guides/waiting/) |
+| Concurrency, strategies, options | [Concurrency](/typescript/guides/concurrency/), [Strategies](/typescript/guides/strategies/), [Configuration](/typescript/guides/configuration/) |
+| `addAll` groups | [Adding many jobs](/typescript/guides/adding-many/) |
+| Topics | [Topics](/typescript/guides/topics/) |
+| Workflows: a DAG of tasks, undo, results between tasks | [Workflows](/typescript/guides/workflows/) |
+| Persistent and distributed queues, producers, remote jobs | [Persistence overview](/typescript/persistence/overview/) |
+| REST API, instances, hub client, security | [REST API](/typescript/operations/rest-api/), [vartop](/typescript/operations/vartop/) |
+| Upgrading from 0.1.0 | [Upgrading](/typescript/reference/upgrading/) |
+| What differs from Go | [Differences from Go](/typescript/reference/parity/) |
+
+## Delivery guarantees
+
+| Where | Guarantee | Notes |
+| --- | --- | --- |
+| In-memory queue | At most once | Jobs live in the process. They are lost if it exits. |
+| Persistent or distributed adapter | Set by the adapter | A faithful adapter redelivers a job whose consumer dies or whose ack is lost. That is at least once. Make handlers safe to run twice. |
+| `add` with a given `jobId` on an adapter | Stored once per id | Only caller-given ids are offered for dedup. The job can still run twice. |
+| Topic | At most once, per subscription | Each subscribed worker gets every payload published after it subscribed. |
+
+Cancel is cooperative. A running job stops only if its handler watches `job.signal`. Nothing retries a failed job.
+
+## Differences from Go
+
+- The API is class based and uses camelCase. Promises and `AbortSignal` replace the blocking calls and contexts of Go.
+- No storage adapters ship. Go has [redisq](https://github.com/goptics/redisq) and [sqliteq](https://github.com/goptics/sqliteq).
+- Handlers run on one JavaScript thread. A synchronous CPU-bound handler blocks the process. See [how it works](/typescript/concepts/how-it-works/#runtime-limits).
+- The REST API has no authentication. Read [security](/typescript/operations/rest-api/#security) before you expose it.
+
+The full list is on [Differences from Go](/typescript/reference/parity/). The Go page is [What is VarMQ](/start/introduction/).
+
+Next: [install VarMQ](/typescript/start/installation/), then run the [quick start](/typescript/start/quick-start/).

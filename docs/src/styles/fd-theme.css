@@ -148,35 +148,25 @@ input[aria-controls='fd-search-list']:focus-visible {
 	scrollbar-color: var(--rule) transparent;
 }
 
-/* The logo keeps its colours, one file per theme. */
+/* The logo (fd/layout.tsx): --brand parts follow theme and language, ink follows theme (--logo-ink, tokens.css). */
 .shell-logo {
 	display: block;
 	height: 28px;
 	width: auto;
+	/* The viewBox's ratio, which an inline svg does not take from width: auto. */
+	aspect-ratio: 1033.6 / 250;
+}
+
+.shell-logo__brand {
+	fill: var(--brand);
+}
+
+.shell-logo__ink {
+	fill: var(--logo-ink);
 }
 
 :is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo {
 	filter: var(--chrome-logo);
-}
-
-.shell-logo--light,
-#nd-nav .shell-logo--dark,
-:root[data-theme='dark'] #nd-nav .shell-logo--light {
-	display: none;
-}
-
-#nd-nav .shell-logo--light,
-:root[data-theme='dark'] #nd-nav .shell-logo--dark {
-	display: block;
-}
-
-/* On the chrome, the theme picks the file (tokens.css, --chrome-logo-light and --chrome-logo-dark). */
-:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo--light {
-	display: var(--chrome-logo-light, none);
-}
-
-:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo--dark {
-	display: var(--chrome-logo-dark, block);
 }
 
 /* ---- Header (home, 404, and the docs' phone bar) ---- */
@@ -259,6 +249,66 @@ input[aria-controls='fd-search-list']:focus-visible {
 :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true']:has(> .fd-page-tree-item-name):hover {
 	background: color-mix(in srgb, var(--signal) 18%, transparent);
 	color: var(--accent-text);
+}
+
+/* ---- Language switch: the sidebar's one tab group (components/fd/docs.tsx). Fumadocs' dropdown, flattened. ---- */
+
+:is(#nd-sidebar, #nd-sidebar-mobile) button[aria-haspopup='dialog'] {
+	border-color: var(--chrome-rule);
+	border-radius: var(--corner);
+	background: var(--chrome);
+	color: var(--chrome-ink);
+	box-shadow: none;
+}
+
+/* ponytail: the mark is >= 3:1 on --chrome and --paper only (--chrome-2 and -3 are too dark for the Go cyan), so
+   hover and open change the border, not the fill. lib/tokens.test.ts holds the surfaces. */
+:is(#nd-sidebar, #nd-sidebar-mobile) button[aria-haspopup='dialog']:is(:hover, [data-state='open']) {
+	border-color: var(--chrome-ink-2);
+}
+
+/* The mark takes its language's accent: the open page's on the button, the option's own in the list (the list is a
+   portal, so only the option's data-lang scopes it). */
+.lang-mark {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.lang-mark svg {
+	width: 100%;
+	height: 100%;
+}
+
+button[aria-haspopup='dialog'] .lang-mark {
+	color: var(--brand);
+}
+
+[data-radix-popper-content-wrapper] > :has(> a[data-lang]) {
+	border-radius: var(--corner);
+	box-shadow: none;
+}
+
+[data-radix-popper-content-wrapper] a[data-lang] {
+	border-radius: var(--corner);
+	color: var(--chrome-ink);
+}
+
+[data-radix-popper-content-wrapper] a[data-lang]:hover {
+	background: var(--chrome);
+}
+
+[data-radix-popper-content-wrapper] a[data-lang='go'] .lang-mark {
+	color: var(--lang-go);
+}
+
+[data-radix-popper-content-wrapper] a[data-lang='typescript'] .lang-mark {
+	color: var(--lang-typescript);
+}
+
+/* The current option's check follows the text, never the accent: a selected tab is never green. */
+[data-radix-popper-content-wrapper] a[data-lang] > svg:last-child {
+	color: var(--chrome-ink);
 }
 
 /* ---- Page title: a ticket stub, then the h1 ---- */

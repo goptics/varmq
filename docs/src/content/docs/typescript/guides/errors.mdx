@@ -1,0 +1,159 @@
+---
+title: Errors
+description: "Where the error of a failed job goes, how to handle it, and every error class that VarMQ throws or reports."
+---
+
+A failure in VarMQ appears in one of three places. A few errors are thrown or rejected by calls you make. This page covers:
+
+- where a failed job is reported;
+- how to read the worker's `errs()` stream and set an error handler;
+- every exported error class, with the call that raises it.
+
+`add` has no error result. It returns `null` when the queue did not take the job. See [queues](/typescript/guides/queues/#capacity).
+
+## Where a failure is reported
+
+| Where | What it gets | Which workers |
+| --- | --- | --- |
+| The job's handle: `err()` or `result()` | the error the handler returned or threw | `ErrWorker` and `ResultWorker` |
+| The worker's `errs()` stream | every failure the worker sees | all three |
+| The error handler, set with `errorHandler` | every failure the worker sees | all three |
+
+A handler can fail in three ways, and the worker reports all of them the same way:
+
+- **It throws.** The worker catches the error and counts the job as failed.
+- **It returns a rejected promise.** This is the same as a throw.
+- **It returns an `Error`.** Only `ErrWorker` does this. The worker treats a returned `Error` like a thrown one. A returned `null` or `undefined` passes.
+
+The error goes to the job's handle, to `errs()` and to the error handler. A plain `Worker` has no handle that carries an error, so for it the error goes to `errs()` and the handler only. [Worker types](/typescript/guides/worker-types/) shows the three handles side by side.
+
+The worker can also report an error that belongs to no handler: a [storage problem](#reported-to-errs-and-the-handler) or a failed acknowledgement. Those go to `errs()` and the handler only.
+
+A group from `addAll` has its own `errs()` or `results()`. That stream ends when the group ends. The worker's `errs()` below does not end. See [adding many jobs](/typescript/guides/adding-many/). A failure in a group job also reaches the worker's `errs()` and the handler.
+
+## The errs stream
+
+`worker.errs()` returns an `AsyncIterable<Error>`. Three things matter:
+
+- **It holds one error.** The buffer has room for a single error. When a job fails and the buffer is full, the worker drops the new error and does not wait for you. A slow or missing reader loses errors. The error handler does not.
+- **It is never closed.** A `for await` loop does not end when the worker stops. Run it as a task of its own, and stop it with a `break` or your own signal.
+- **An error does not say which job it came from.** Put the job id, or other data that names the work, in the message.
+
+```ts
+const worker = new ErrWorker<string>((job) => new Error(`failed: ${job.data}`))
+const queue = worker.bindQueue()
+
+void (async () => {
+  for await (const error of worker.errs()) {
+    console.log(`worker error: ${error.message}`)
+  }
+})()
+
+queue.add("a")
+await worker.wait()
+```
+
+A reader like this one takes each error as it arrives. If you need every error, set an error handler as well. The buffer can still drop an error when two errors arrive faster than the reader takes them.
+
+## The error handler
+
+`errorHandler` in `WorkerOptions` is a function that the worker calls for every error it reports. It receives the worker and the error.
+
+```ts
+const worker = new ErrWorker<string>(
+  (job) => (job.data === "bad" ? new Error("bad input") : null),
+  {
+    name: "mailer",
+    errorHandler: (w, error) => console.log(`${w.name}: ${error.message}`),
+  },
+)
+const queue = worker.bindQueue()
+queue.add("good")
+const bad = queue.add("bad")
+console.log(`handle: ${(await bad!.err())?.message}`)
+await worker.wait()
+```
+
+- **The handler runs for every error,** including those that the full `errs()` buffer dropped.
+- **It runs synchronously at the point of failure.** It must not block. A slow handler delays the worker.
+- **A handler that throws is ignored.** The worker keeps running.
+- **The default handler is none.** `setDefaultErrorHandler(handler)` sets it for workers that you create after the call. Pass `null` to clear it.
+
+## Matching an error
+
+Every error is an `Error` subclass. Match it with `instanceof`, not by comparing text.
+
+```ts
+import { Worker, WorkerStateError } from "@goptics/varmq"
+
+const worker = new Worker<string>(() => {})
+try {
+  worker.tunePool(1) // the worker already has this concurrency
+} catch (error) {
+  if (error instanceof WorkerStateError && error.code === "same-concurrency") {
+    console.log("nothing to change")
+  }
+}
+```
+
+`WorkerStateError` has a `code` field. The codes are `running`, `paused`, `pausing`, `stopping`, `stopped`, `not-running` and `same-concurrency`. A `WorkflowPlanError` has an `errors` array, and its `has(cls)` method tells you whether any of them is an instance of `cls`.
+
+The next two sections list every exported error class, grouped by how you receive them.
+
+### Thrown or rejected by calls you make
+
+| Error | Message | Raised when |
+| --- | --- | --- |
+| `WorkerStateError` | `worker is already running`, `worker is paused`, `worker is pausing`, `worker is stopping`, `worker is stopped`, `worker is not running` | A lifecycle call is not allowed in the current state, for example `start()` on a running worker. [Lifecycle](/typescript/concepts/lifecycle/) covers the states. |
+| `WorkerStateError` with code `same-concurrency` | `worker already has the same concurrency` | `tunePool(n)` with the limit the worker already has. |
+| `JobProcessingError` | `job is processing, you can't close a processing job` | `job.close()` while the job runs. |
+| `JobAlreadyClosedError` | `job is already closed` | `job.cancel()` after the job ended. |
+| `JobCancelledError` | `varmq: job cancelled` | `err()` or `result()` of a job cancelled before it ran, or one that failed after a cancel reached it. |
+| `CancelUnsupportedError` | `varmq: storage can't cancel jobs` | `cancel()` on a job with no id, or on storage that has no `JobCanceller`. |
+| `JobEndedError` | `varmq: job already ended` | A `JobCanceller` adapter throws it for a job whose record shows it ended. `cancel()` maps it to `JobAlreadyClosedError`. |
+| `DetachedError` (also exported as `JobDetachedError`) | `job outcome unknown to this handle` | `err()` returns it and `result()` rejects with it, for a handle that cannot learn the outcome. |
+| `RemoteError` | the error text from shared storage | `err()` or `result()` of a job that failed in another process. It has a `reason` field and holds only the text. |
+| `NoResultError` | `varmq: job has no result` | A completed job left no result, or `TaskContext.result` asked for a name that is not a dependency. |
+| `PauseUnsupportedError` | `varmq: storage does not support pause` | `pause()` or `resume()` on a queue whose storage cannot pause. |
+| `JobNotFoundError` | `varmq: job not found` | A `JobReader` holds no job under the id. |
+| `DuplicateSubscriptionError` | `worker is already subscribed to this topic` | `worker.withTopic(topic)` for a topic the worker already subscribes to. |
+| `WorkflowExistsError` | `varmq: workflow already exists: <id>` | `submit()` of a workflow id that the store holds with another plan. |
+| `WorkflowNotFoundError` | `varmq: workflow not found` | A call on a workflow that the store does not hold, or an invalid id. |
+| `WorkflowSubmittedError` | `varmq: workflow already submitted` | `submit()` on a workflow from `Workflow.open`. A builder call after `submit()` only records this error. It reaches you inside a `WorkflowPlanError` on a later `submit()`. |
+| `WorkflowPlanError` | the messages of every problem, joined | `submit()` of a plan that has builder mistakes, including builder calls made after an earlier `submit()`. |
+| `DepFailedError` | `varmq: dependency failed` | `TaskContext.result` for a dependency that failed or was cancelled. |
+| `ResultTooLargeError` | `varmq: task result too large` | A task result is over the store's limit. The task fails. |
+| `ScopeMismatchError` | `varmq: queues are in different storage scopes` | A workflow has queues that do not share the store's scope. |
+| `ScopeRegisteredError` | `varmq: a workflow store is already registered for this scope` | `registerWorkflowStore` with another store for a scope. |
+| `InvalidStoreError` | `varmq: workflow store is missing or has an empty scope` | `registerWorkflowStore` with a missing store or an empty scope id. |
+| `HubError` | `varmq: hub ...` text of the problem | `HubClient.connect()` with a bad config or when already connected, and the errors that the client passes to its `onError` callback. Its `kind` field names the cause. [vartop](/typescript/operations/vartop/) covers the hub client. |
+| `HubStatusError` | `varmq: hub <op>: <code> <status text>` | The hub answers a request with an unexpected status. It extends `HubError`, has `kind` `status`, and adds `op` and `code`. |
+
+[Workflows](/typescript/guides/workflows/) covers the workflow errors. [Persistence](/typescript/persistence/overview/) covers the storage errors.
+
+### Reported to errs and the handler
+
+These errors are not raised by a call. The worker reports them when it pulls a job from storage or closes a finished job. They go to `errs()` and to the handler, and the worker continues.
+
+| Error | Message | Reported when |
+| --- | --- | --- |
+| the error the storage threw | its own message | A bound queue's `dequeue()` throws or rejects. |
+| `Error` | `failed to cast job: storage returned something that is not a job` | An in-memory storage returned an item that is not a job. |
+| `JobParseError` | `failed to parse job: ` and the cause | Shared storage returned a payload that does not parse. The `cause` field holds the original error. |
+| `Error` | `queue failed to acknowledge job: jobId=..., ackId=...` | The storage refused the acknowledgement when the job closed. |
+| `Error` | `queue failed to reject job: jobId=..., ackId=...` | The storage refused the rejection of a failed job. |
+| `Error` | `queue failed to acknowledge cancelled job: jobId=..., ackId=...` | The storage refused to settle a cancelled job. |
+
+A refused acknowledgement leaves the job open. Its item stays pending in the adapter. The ack, reject and cast errors are plain `Error` values, so you match their message text.
+
+## Differences from Go
+
+- Go exports sentinel variables and you match them with `errors.Is`. TypeScript exports error classes and you match them with `instanceof`.
+- Go recovers a panic and reports it as an error. TypeScript has no panic. A thrown error, a rejected promise or, for `ErrWorker`, a returned `Error` reaches the handle, `errs()` and the handler.
+- `worker.errs()` is an `AsyncIterable`, not a channel. Like Go's channel it holds one error and drops the rest.
+- The ack, reject and cast failures are plain `Error` values with the same messages. Go has `ErrAcknowledgeJob`, `ErrFailedToCastJob` and `ErrFailedToDequeue`.
+- `job.close()` on a job that already closed returns `false`. Go returns `ErrJobAlreadyClosed`.
+- A durable `add` rejects with the adapter's error when `enqueue` rejects. Go's `Enqueue` returns a `bool`.
+- `ErrParseJob` becomes `JobParseError`. It wraps a malformed JSON payload or a bad status, with `cause`.
+
+The Go page is [Errors](/guides/errors/).

@@ -3,7 +3,7 @@ import { resolveLinkItems } from 'fumadocs-ui/layouts/shared';
 import { FullSearchTrigger } from 'fumadocs-ui/layouts/shared/slots/search-trigger';
 import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 import { Provider, type ProviderProps } from './provider';
-import { baseOptions, type Logo } from './layout';
+import { baseOptions } from './layout';
 
 /**
  * The React island of the home page and the 404 page: the header, with the main sections, then GitHub, the theme and
@@ -11,8 +11,8 @@ import { baseOptions, type Logo } from './layout';
  * keeps the tab order and the order on screen the same. The page under it is Astro's, a slot React never re-renders
  * (pages/index.astro).
  */
-export function Home({ logo, children, ...props }: ProviderProps & { logo: Logo }) {
-	const { githubUrl, ...options } = baseOptions(logo);
+export function Home({ children, ...props }: ProviderProps) {
+	const { githubUrl, ...options } = baseOptions();
 	return (
 		<Provider {...props}>
 			<HomeLayout

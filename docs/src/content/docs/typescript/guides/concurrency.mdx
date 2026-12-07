@@ -1,0 +1,78 @@
+---
+title: Concurrency
+description: Set how many jobs a worker runs at once, change the limit while it runs with tunePool, and learn what the limit means on one thread.
+---
+
+A worker's concurrency is the most jobs it runs at the same time. This page shows how to set the limit and how to change it while the worker runs. It also says what the limit means in JavaScript.
+
+## Setting the limit
+
+The default is 1. A number as the second constructor argument sets it. The `concurrency` option sets it too. `configureDefaults({ concurrency })` changes the default for workers that you create after the call.
+
+```ts
+// A number sets the limit.
+const a = new Worker<string>(() => {}, 4)
+
+// The same, as an option.
+const b = new Worker<string>(() => {}, { concurrency: 4 })
+
+// The default for workers created after this call.
+configureDefaults({ concurrency: 4 })
+```
+
+**A value below 1 means one per logical CPU.** `0` and `-1` both give the CPU count, so the number depends on the machine. `NaN` does the same. A fraction is rounded down, so `1.5` runs one job. A value above 2^31 - 1 is lowered to 2^31 - 1. The same rules apply to `configureDefaults` and `tunePool`.
+
+## A limit, not a pool size
+
+`worker.numConcurrency` returns the limit. It is an upper bound on the jobs that run at once. It is not a thread count. JavaScript runs all handlers on one thread, and a job that waits on I/O does not block the others.
+
+Four members of the worker report what the pool does:
+
+| Member | Returns |
+| --- | --- |
+| `numConcurrency` | the limit |
+| `numProcessing` | the slots in use. A slot that runs a batch counts once |
+| `numPending` | the jobs that have not started. [Waiting](/typescript/guides/waiting/#numpending-and-numprocessing) says what it counts |
+| `numIdleWorkers` | the free concurrency slots. It is 0 before the first start and once the worker is stopped |
+
+All four are snapshots. They can change right after you read them.
+
+A free slot can take more than one job. For a worker with one in-memory FIFO queue or one topic, the worker plans a batch: a share of the backlog, capped at 32 jobs. The slot runs the jobs of the batch one after another. A priority queue, or a worker with two or more sources, gives one job at a time. A worker whose only source is batch-acknowledgeable storage uses credit dispatch: one storage call for all free slots, capped at 64.
+
+[Persistence](/typescript/persistence/overview/) covers credit dispatch. The batch size changes how jobs are handed out. It does not change the limit.
+
+## Changing the limit with tunePool
+
+`worker.tunePool(n)` changes the limit of an active worker. An active worker is `Idle` or `Running`. The call returns at once and the new limit applies to the next job the worker hands out.
+
+```ts
+const worker = new Worker<number>(() => {})
+worker.tunePool(4)
+console.log(`concurrency: ${worker.numConcurrency}`)
+```
+
+`tunePool` throws a `WorkerStateError` when the worker is not active. The code is `paused`, `pausing`, `stopping`, `stopped` or `not-running`. It throws a `WorkerStateError` with code `same-concurrency` when `n` is the limit the worker already has. Normalise `n` first: a value below 1 is the CPU count, so it can also equal the current limit. [Errors](/typescript/guides/errors/) lists the codes.
+
+### Raising the limit
+
+When the limit grows, the worker wakes and starts jobs for the new slots at once, as long as jobs wait.
+
+### Lowering the limit
+
+When the limit shrinks, jobs that already run are not interrupted. The worker starts no new job until enough slots are free again. The REST API also tunes the pool with `PATCH /workers/{name}/config/concurrency/{n}`. See [REST API](/typescript/operations/rest-api/).
+
+## CPU-bound handlers
+
+The limit bounds in-flight handlers. It does not give you parallel CPU work. A synchronous CPU-bound handler blocks the event loop. While it runs, nothing else in the process moves: other jobs, REST handlers, instance reports, hub heartbeats and waits all stall. Pause, stop, heartbeats and REST answers stay live only for async handlers that yield.
+
+Move heavy work to `worker_threads` or a child process, and `await` it from the handler. Built-in worker-thread execution is not part of this release. [Production](/typescript/operations/production/) has the checklist.
+
+## Differences from Go
+
+- The limit counts in-flight handlers on one thread. Go runs each job on its own goroutine.
+- Go's goroutine pool options do not exist: the idle worker ratio and the idle expiry have no TypeScript counterpart.
+- `numIdleWorkers` is the number of free concurrency slots. In Go it is the number of idle goroutines.
+- A CPU-bound synchronous handler blocks the process. Go runs it on its own goroutine.
+- The concurrency is a number or the `concurrency` option. A huge value is lowered to 2^31 - 1. Go clamps it to 2^32 - 1.
+
+The Go page is [Concurrency](/guides/concurrency/).

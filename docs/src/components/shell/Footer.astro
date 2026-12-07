@@ -1,11 +1,14 @@
 ---
-// The end of every page: the site's links.
-const links = [
-	{ label: 'API reference', href: 'https://pkg.go.dev/github.com/goptics/varmq' },
-	{ label: 'Benchmarks', href: '/reference/benchmarks/' },
-	{ label: 'Changelog', href: 'https://github.com/goptics/varmq/blob/main/CHANGELOG.md' },
+// The end of every page: the site's links. `go` links point at the Go library; a TypeScript page hides them
+// (ponytail: no TypeScript target exists yet; give each its own link when one does).
+const { lang } = Astro.props;
+const all = [
+	{ label: 'API reference', href: 'https://pkg.go.dev/github.com/goptics/varmq', go: true },
+	{ label: 'Benchmarks', href: '/reference/benchmarks/', go: true },
+	{ label: 'Changelog', href: 'https://github.com/goptics/varmq/blob/main/CHANGELOG.md', go: true },
 	{ label: 'GitHub', href: 'https://github.com/goptics/varmq' },
 ];
+const links = all.filter((link) => !link.go || !lang || lang === 'go');
 ---
 
 <footer class="shell-foot not-content not-prose">

@@ -1,0 +1,150 @@
+---
+title: REST API
+description: "Inspect and control workers, queues, jobs and workflows over HTTP with RestHandler, and report instance records."
+---
+
+`RestHandler` serves the v1.11 routes of [`spec/openapi.yaml`](https://github.com/goptics/varmq/blob/main/typescript/spec/openapi.yaml) as a standard Fetch handler. It never throws. Use it to list workers, change their state and read queue and job records.
+
+Creating a `RestHandler` turns on tracking of in-memory runs and ended job records for the job routes. Jobs that already run stay untracked until they end.
+
+## Routes at a glance
+
+| Route | Does |
+| --- | --- |
+| `GET /health` | `{"status":"ok"}` |
+| `GET /workers`, `GET /workers/{name}` | named workers and detail |
+| `PATCH /workers/{name}/actions/{start\|stop\|pause\|resume\|restart}` | lifecycle |
+| `PATCH /workers/{name}/config/concurrency/{n}` | tune the pool |
+| `GET /queues`, `GET /queues/{id}/jobs`, `GET /queues/{id}/jobs/{jobId}` | queue stats and job records |
+| `PATCH /queues/{id}/actions/{pause\|resume}` | queue pause |
+| `PATCH /queues/{id}/jobs/{jobId}/actions/cancel` | cancel a job |
+| `GET /workflows`, `GET /workflows/{id}`, `GET /workflow-counts` | workflow records |
+| `PATCH /workflows/{id}/actions/cancel` | cancel a workflow (`?undo=false` narrows) |
+
+## Mounting it
+
+`handler.fetch` is `(Request) => Promise<Response>`. Pass it to `Bun.serve`, Deno or any Fetch router. `new RestHandler("/varmq")` mounts the routes under a prefix.
+
+`nodeListener(handler)` adapts the handler to `node:http`. It passes the raw request target to the router.
+
+```ts
+import http from "node:http"
+import type { AddressInfo } from "node:net"
+import { nodeListener, RestHandler, Worker } from "@goptics/varmq"
+
+// Named workers are listed by the REST API.
+const worker = new Worker<string>(() => {}, { name: "emails" })
+worker.bindQueue()
+
+// RestHandler speaks standard Request/Response; nodeListener adapts it to node:http.
+const handler = new RestHandler()
+const server = http.createServer(nodeListener(handler))
+await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+const health = (await (await fetch(`${base}/health`)).json()) as { status: string }
+console.log(`health: ${health.status}`)
+
+const workers = (await (await fetch(`${base}/workers`)).json()) as Array<{ name: string }>
+console.log(`workers: ${workers.map((w) => w.name).join(",")}`)
+
+await fetch(`${base}/workers/emails/actions/pause`, { method: "PATCH" })
+await worker.waitUntilPaused()
+console.log(`paused: ${worker.status}`)
+
+await worker.stopAndWait()
+server.close()
+```
+
+## Which workers it serves
+
+Only named workers are listed. Give a worker the `name` option to list it.
+
+In-memory queues of a registered worker are listed under `/queues`. An adapter that implements `QueueInspector` (`queueId`, `queueStats`, `jobs`, and optionally `job`) is listed when bound. `registerQueue(q)` lists one by hand.
+
+Named workers are removed from the registry `stoppedRetentionMs` after a stop. The default is 60 s. See [production](/typescript/operations/production/#runtime-limits) for the limits of this value.
+
+## Which instance answered
+
+Every response carries the `X-Varmq-Instance` header. It holds the instance id of the process that answered. The exported name of the header is `instanceHeader`.
+
+## Instances
+
+Every process has an instance id. Read it with `getInstanceId()` and change it with `setInstanceId(id)`. An id is 1 to 128 bytes and has no control characters.
+
+`reportInstances(registry, intervalMs, { signal })` writes the `InstanceRecord` of this process to an `InstanceRegistry`. The record holds the id, host, pid, version and workers. The call writes at once, then every interval, and on every worker lifecycle change. It stops when the signal aborts, and the abort removes the record.
+
+The interval must be from 1 s to 60 s. A reader marks a record `lost` after 3 intervals without a beat.
+
+```ts
+import { reportInstances, setInstanceId, Worker } from "@goptics/varmq"
+import type { InstanceRecord, InstanceRegistry } from "@goptics/varmq"
+
+// An InstanceRegistry is optional on shared storage: it keeps one record per
+// process so a dashboard can list live instances. This one lives in memory.
+const records = new Map<string, InstanceRecord>()
+let reportedOnce = (): void => {}
+const reported = new Promise<void>((resolve) => {
+  reportedOnce = resolve
+})
+const registry: InstanceRegistry = {
+  reportInstance: (r) => {
+    records.set(r.id, r)
+    reportedOnce()
+    return Promise.resolve()
+  },
+  removeInstance: (id) => {
+    records.delete(id)
+    return Promise.resolve()
+  },
+  instances: () => Promise.resolve([...records.values()]),
+}
+
+setInstanceId("pod-1")
+new Worker<string>(() => {}, { name: "emails" }).bindQueue()
+
+// The first report goes out at once, then one per interval and one on every lifecycle change.
+const stop = new AbortController()
+const done = reportInstances(registry, 5000, { signal: stop.signal })
+await reported
+console.log(`reported: pod-1 with ${records.get("pod-1")?.workers.map((w) => w.name).join(",")}`)
+
+stop.abort() // removes the record and ends the reporter
+await done.catch(() => {})
+```
+
+## Security
+
+The routes have no authentication, and the PATCH routes change state. Mount the handler behind your own authentication, and rate-limit untrusted callers. The handler also exposes job payloads and results. A hub connection can run with `readOnly` and `noPayloads` (see [vartop](/typescript/operations/vartop/)).
+
+What a PATCH route reaches:
+
+- A worker action acts on this process.
+- A queue pause on shared storage reaches every process that consumes the queue, and outlives restarts.
+- A job cancel on shared storage marks the id for the window of the adapter. It answers 202 for any id with no ended record.
+- A workflow cancel reaches every process that works on the workflow.
+
+### Raw target prefix protection
+
+Routing sees the target as the client sent it only when the caller passes `rawTarget`. `nodeListener` does. A plain Fetch `Request` has a normalised `url`: `\`, `..` and `%2e%2e` are already rewritten. A path-prefix rule in front of the app (`/public/..\varmq/...`) can then reach `/varmq/...`.
+
+`Bun.serve` normalizes `request.url` before the handler sees it, and the raw target is not recoverable (checked on Bun 1.4). Behind `Bun.serve`, raw-target prefix protection is unavailable. Do one of these:
+
+1. Enforce access control inside the app.
+2. Normalise at the proxy.
+3. Serve through `nodeListener`. `node:http` also runs on Bun.
+
+### Limits
+
+- A request body over 64 KiB (`maxBodyBytes`), or of unknown size (chunked), gets 413. The API has no bodies.
+- A URL over 8192 characters (`maxUrlLength`) gets 414.
+- Through a hub connection, a reply over 16 MiB becomes a 502 answer.
+
+## Differences from Go
+
+- Edge statuses differ. Go answers 307 for `//` and `%zz/..` paths. TypeScript answers 404 or 400. It also answers 413 (a body, or any `Transfer-Encoding`), 414 (URL too long), and 400 for `.` and `..` job ids and for `OPTIONS *`.
+- `Bun.serve` normalises the raw request target, so raw-target prefix protection is unavailable there. This does not apply to Go.
+- Go has `Handler(prefix)` and `NewServerMux()`. TypeScript has `RestHandler(basePath)` and `nodeListener`.
+- `stoppedRetentionMs` accepts NaN and `Infinity` as the 60 s default. A value of 2^31 ms or more removes the worker at once. Go keeps it. Use 0 to keep a worker forever.
+
+The routes match the Go routes. The Go page is [REST API](/operations/rest-api/). The full list is in [Differences from Go](/typescript/reference/parity/).

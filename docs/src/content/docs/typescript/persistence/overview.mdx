@@ -1,0 +1,175 @@
+---
+title: Persistence and distribution
+description: "Bind your own storage adapter for durable queues, then use producers, remote jobs, durable cancel and queue pause."
+sidebar:
+  label: Overview
+---
+
+An in-memory queue is gone when the process exits. A durable queue keeps its jobs in shared storage, behind an adapter that you supply. This page covers what such a queue does in VarMQ.
+
+## Pick an adapter
+
+The package ships no storage adapter. No Redis adapter and no SQLite adapter come with it. You write an adapter, or use one that someone else wrote, and bind it with `worker.withQueue(adapter)`.
+
+[Adapters](/typescript/persistence/adapters/) lists the interfaces an adapter implements. [`examples/fake-store.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/fake-store.ts) is a small in-memory reference. Use it to learn the contracts and to test your own code. It is an example file in the repository, not a package export. Copy it into your project, or write your own adapter.
+
+## Guarantees at a glance
+
+| Piece | Guarantee |
+| --- | --- |
+| In-memory queue | At most once. Jobs live in the process and are lost if it exits. |
+| Faithful adapter, handler returns | Acknowledged once. |
+| Consumer dies, or the ack is lost | Redelivered: at least once. |
+| Handler fails | `reject`ed, not retried. |
+| `add` with a given id | Stored once per id (adapter dedup). Delivery is still at least once, as in the redelivery row, so the job can run twice. |
+| Result | Kept up to 64 KiB, else no result. |
+| Topic | At most once, per subscription. |
+
+The adapter sets the delivery guarantee of a durable queue. Make handlers safe to run twice. Nothing retries a failed job.
+
+## Binding
+
+Three entry points connect an adapter. The first two bind it to a worker. The third has no worker and only adds jobs.
+
+```text
+worker.withQueue(adapter)            // FIFO     -> PersistentQueue / PersistentErrQueue / PersistentResultQueue
+worker.withPriorityQueue(adapter)    // priority -> PersistentPriorityQueue / ...
+new ProducerQueue(adapter)           // no worker: add jobs only (also ProducerErrQueue, ProducerResultQueue, ProducerPriority*)
+```
+
+`withQueue` detects optional capabilities on the adapter by method name: batch pop, distributed notifications, outcomes, cancel and pause.
+
+```ts
+import { Worker } from "@goptics/varmq"
+import { FakeStore } from "./fake-store.ts"
+
+// Durable queues take any IPersistentQueue adapter. Their add() and len()
+// are async: the adapter does I/O.
+const store = new FakeStore()
+const worker = new Worker<string>((job) => {
+  console.log(`done ${job.data}`)
+})
+const queue = worker.withQueue(store)
+
+await queue.add("a")
+await queue.add("b")
+await worker.wait()
+
+// numPending is a synchronous hint; numPendingExact reads the storage.
+console.log(`pending exact: ${await worker.numPendingExact()}`)
+console.log(`stored: ${await queue.len()}`)
+await worker.stopAndWait()
+```
+
+A durable facade is async: `add`, `len()`, `purge()`, `close()` and `pause()` return promises. See [queues](/typescript/guides/queues/) for the in-memory facades.
+
+## What is stored
+
+The worker writes each job as a JSON string. The adapter stores that string and does not need to parse it. The string is an envelope with `id`, `status`, `data` and `enqueued_at`. A workflow task adds `wf`, `task` and `undo`.
+
+A stored payload that does not parse is reported to the worker error stream as a `JobParseError`.
+
+## Acknowledgement
+
+A durable worker takes an item with `dequeue()`. The item moves to pending and comes with an ack id. The worker then settles it.
+
+- The handler returns: the worker calls `acknowledge(ackId)`.
+- The handler fails: the worker calls `reject(ackId, reason)`. The item is settled as failed for good and is never requeued.
+
+Both calls return `false` when the storage could not record the result. The job then stays open, its worker slot is released and the item stays pending in the adapter. The adapter redelivers it when its consumer died or its visibility timeout lapsed.
+
+## Producers, handles and remote jobs
+
+A durable `add()` resolves a handle for the stored job. It resolves `null` when the adapter refused the job (full, closed, duplicate id).
+
+- No id: the handle is detached. The job still runs, but the handle never learns the outcome. `wait()` resolves at once, `err()` returns `DetachedError`, and `result()` rejects with it. The class is also exported as `JobDetachedError`.
+- A given or generated id on storage with `watchOutcome`: the handle ends with the outcome (`err()`, `result()`). Without `watchOutcome` the handle is detached at once.
+- `handle.close()` detaches the handle. It does not cancel the job.
+- `openJob`, `openErrJob` and `openResultJob(storage, id)` open a handle on a job another process added.
+- `purge()` and `close()` on a queue detach its live handles.
+
+If `adapter.enqueue()` rejects (an I/O error), `add()` rejects with the same error and nothing is counted. A `false` return, or a payload that cannot be serialized, resolves `null`.
+
+In `addAll`, a member whose `enqueue` rejects is a refused member. It is counted off, and the other members still go in. `addAll` resolves the group. The error goes to that member's slot in `errs()` or `results()`, and to the worker error stream when the queue is bound. A void group from a producer has no outlet, so the error is dropped.
+
+```ts
+import { openResultJob, ProducerResultQueue, ResultWorker } from "@goptics/varmq"
+import { FakeStore } from "./fake-store.ts"
+
+// One shared store. In production it is Redis or SQLite behind an adapter.
+const store = new FakeStore()
+
+// Consumer process: a result worker over the store.
+const worker = new ResultWorker<number, number>((job) => job.data * 2)
+worker.withQueue(store)
+
+// Producer process: no worker, only a handle on the same store.
+const producer = new ProducerResultQueue<number, number>(store)
+const job = await producer.add(21, { jobId: "job-1" })
+console.log(`result: ${await job!.result()}`)
+
+// Any process can open a job by storage and id and read its outcome.
+const reopened = openResultJob<number>(store, "job-1")
+console.log(`reopened: ${await reopened.result()}`)
+reopened.close()
+
+await worker.stopAndWait()
+```
+
+The result is the JSON text the worker stored. `JobOutcome.result` is a string, not bytes. The limit is 64 KiB. Over the limit, the job is acknowledged with no result. [Adapters](/typescript/persistence/adapters/#results) has the details.
+
+## Cancelling a job
+
+`job.cancel()` works on a durable job too. [Cancellation and AbortSignal](/typescript/guides/context/) covers `AbortSignal` and `JobCancelledError`. This section lists only what changes on shared storage.
+
+- The handle calls `cancelJob(id)` on the adapter. The adapter marks the id, so a waiting job is dropped at pop and settled `cancelled`. It tells consumers through `onCancel`, and the process that owns a running job aborts its `job.signal`.
+- A job that ends after a cancel reaches it ends `cancelled`.
+- `cancel()` rejects with `JobAlreadyClosedError` once the job ended. An adapter's `JobEndedError` maps to it.
+- `cancel()` rejects with `CancelUnsupportedError` for a job without an id, or for an adapter with no `JobCanceller`.
+- The adapter settles a cancelled job through `acknowledgeCancelled(ackId, reason)`. Without it, the worker falls back to `reject(ackId, reason)`.
+- Cancel is cooperative for a running job. It stops only if the handler watches `job.signal`.
+
+```ts
+import { ErrWorker, JobCancelledError, ProducerErrQueue } from "@goptics/varmq"
+import { FakeStore } from "./fake-store.ts"
+
+// The producer cancels by id. The store marks the job, the worker
+// that owns it aborts its signal, and the outcome is "cancelled".
+const store = new FakeStore()
+const durable = new ErrWorker<string>(async (job) => {
+  await new Promise((_, reject) => job.signal.addEventListener("abort", () => reject(new JobCancelledError())))
+  return null
+})
+durable.withQueue(store)
+const remote = await new ProducerErrQueue<string>(store).add("work", { jobId: "j1" })
+await new Promise((resolve) => setTimeout(resolve, 10))
+await remote!.cancel()
+console.log(`durable: ${((await remote!.err()) as Error).constructor.name}`)
+```
+
+## Pausing
+
+`queue.pause()` on a durable facade pauses the queue for every worker in every process that reads the storage. It goes through the adapter's `QueuePauser`. Adds still land, and running jobs finish.
+
+This is not the worker's `pause()`. See [lifecycle](/typescript/concepts/lifecycle/) for that.
+
+- `pause()` rejects with `PauseUnsupportedError` when the adapter cannot pause.
+- `onPauseChange` lets each process update at once. The adapter should also announce `"enqueued"` on resume.
+- Items in a paused durable queue count as 0 for waits.
+
+## Workflows
+
+A durable queue can take workflow tasks only if its adapter implements both `queueId()` and `scopeId()`. `queueId()` is the identity of the queue and is equal in every process. `scopeId()` is shared with its workflow store.
+
+Without them, `workflow.add(name, queue, data)` records a `ScopeMismatchError`. Then `submit` rejects with a `WorkflowPlanError` that holds it. An adapter written before v1.11 workflow support needs these two methods. See [workflows](/typescript/guides/workflows/).
+
+## Differences from Go
+
+- No adapter ships with the TypeScript package. In Go, separate modules provide Redis and SQLite adapters.
+- A rejection from `adapter.enqueue()` propagates out of `add()`. In Go, `Enqueue` returns a `bool` only.
+- A refused cancelled finish (`acknowledgeCancelled` returns `false`) makes `cancel()` reject and leaves the job closed without an ack. Go restores the ack.
+- A result with a throwing `toJSON` is no result. Go fails the run on a panicking `MarshalJSON`.
+- A dry source re-checks the storage every 100 ms, for every dry ack source. Go does it every 1 s, for batch-acknowledgeable sources only.
+- A failed ack or reject surfaces as a plain `Error` with the same message as the Go error. There are no classes to match on.
+
+The rest is in [Differences from Go](/typescript/reference/parity/). The Go page is [Persistence and distribution](/persistence/overview/).

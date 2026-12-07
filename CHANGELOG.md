@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### 📚 Documentation
+
+- Docs site: language switch (Go, TypeScript) at the top of the sidebar and its phone drawer; TypeScript pages take TypeScript blue (`#3178c6`). Search shows only the open page's language; `llms.txt` has a section per language (#214).
+- Docs site: TypeScript docs under `/typescript/`, same sections and order as the Go docs; each page ends with "Differences from Go" (#214).
+- Docs site: Go pages in a `(go)` language root, URLs unchanged. Go docs pages take Go cyan (`#00add8`) as accent, the logo too; `/` and 404 stay green. Search results name the language ("Docs > Go > ...") (#214).
+- Docs site: `/typescript/` redirects to the TypeScript introduction. TypeScript pages' footer drops the Go-only links (API reference, Benchmarks, Changelog) (#214).
+
 ## [v1.11.0] (2026-12-02)
 
 Needs Go 1.27. Shared storage features (Reject, outcome, cancel, pause, workflows) need redisq v1.6.0+ or sqliteq v0.4.0+. Storage contract: module `github.com/goptics/varmq/contract` v0.10.0. Specs: `spec/redis-storage.md` 1.10.0, `spec/openapi.yaml` 1.6.0, `spec/hub.md` 1.0.0.

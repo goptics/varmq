@@ -1,0 +1,88 @@
+---
+title: How it works
+description: "How a VarMQ worker runs jobs on one JavaScript thread: dispatch, concurrency slots, topic fan-out, batched dispatch and runtime limits."
+---
+
+A worker has no thread pool. It runs on the JavaScript thread that created it. A dispatch loop hands jobs from the bound sources to free concurrency slots, and each slot runs your handler. A job travels from `add`, through the queue and the dispatch loop, to a slot.
+
+## The dispatch loop
+
+The worker calls `notify()` when something may have changed: `add` put a job in a queue, a job finished, or a worker was resumed. On each call, an active worker hands jobs to free slots while a source has work. It stops when no slot is free or nothing is pending.
+
+A slot is free while the number of busy slots is below the worker's concurrency. A slot counts as busy from the moment the worker reserves it, before it takes the job from the source. A `pause()` or `wait()` never sees a gap between the two.
+
+`add()` returns before any handler code runs. The first handler of a slot starts on a microtask.
+
+## Concurrency slots
+
+The concurrency limit is an upper bound on handlers that run at once. It is not a thread count. `numConcurrency` is the limit, `numProcessing` is the number of busy slots, and `numIdleWorkers` is the number of free slots.
+
+A handler that waits on I/O gives the thread back, so many handlers can be in flight together. A synchronous CPU-bound handler does not. See [runtime limits](#runtime-limits).
+
+## Topics
+
+A `Topic` feeds the same dispatch loop as a queue, but from a shared log instead of a queue of jobs. `publish` appends the payload to the log once, then wakes every subscribed worker, as `add` does. Each subscription reads the log at its own position. So each worker makes its own job from the payload and hands it to its own slots. A slow subscriber does not delay `publish` or the other workers.
+
+A payload stays in the log until the slowest subscription has read it. [Topics](/typescript/guides/topics/) covers subscribing and capacity.
+
+## Batched dispatch
+
+A hand-off costs the dispatch loop the same whether a job takes a nanosecond or a minute. With many short jobs, the loop becomes the bottleneck. To avoid that, a slot can take several jobs together, as a batch, and run them one after another.
+
+### What batching means for your code
+
+- **Jobs waiting in a batch are still `Queued`.** The worker's `numPending` counts them and `numProcessing` does not. You can still [close them](/typescript/concepts/jobs/#closing-a-queued-job).
+- **On `stop()` or `pause()`, the rest of a batch is parked.** See [what happens to jobs](/typescript/concepts/lifecycle/#what-happens-to-jobs).
+- **Queue `len` counts only jobs still in the storage.** A job in a batch is not counted.
+
+Not every source batches:
+
+| Source | Batches? | Why |
+| --- | --- | --- |
+| In-memory queue, topic | Yes | |
+| Priority queue | No | A higher-priority job added later must not wait behind a batch. |
+| Adapter queue | No | A slot must not hold unacknowledged messages that other consumers could take. |
+| Worker bound to several sources | No | The strategy picks a source for every single job. |
+
+A worker whose only source is storage that implements `IBatchAcknowledgeable` uses credit dispatch. One storage call pops a job for each free slot, up to 64, and each job goes straight to a slot. Nothing is buffered or parked. [Persistence overview](/typescript/persistence/overview/) covers it. Any other adapter-backed or async source is pulled one job per free slot, with one storage pop for each job.
+
+### How big a batch is
+
+The batch size is the smallest of three numbers:
+
+- an even split of the waiting jobs across the slots the limit allows;
+- enough jobs to keep hand-offs about 32 microseconds apart, sized from the last batch that finished. Until a batch has been timed, this is one job, unless concurrency is 1;
+- 32.
+
+The even split is `floor(pending / min(concurrency, pending))`. The rows below assume that enough jobs wait, so the even split is not the smallest number. Then the batch size works out like this:
+
+| Setup | Jobs per hand-off |
+| --- | --- |
+| Concurrency 10, 3 s jobs | 1, so jobs start in queue order |
+| Concurrency 24, 1 ms jobs | 1 |
+| Concurrency 3,000, 10 ms jobs | 10 |
+| Concurrency 10,000 or more, 10 ms jobs | 32 |
+| Concurrency 1, any jobs | up to 32, because one slot runs jobs in order anyway |
+
+A fresh worker with concurrency above 1 gives out one job at a time until its first batch finishes.
+
+## Runtime limits
+
+- A synchronous CPU-bound handler blocks the JavaScript event loop. While it runs, nothing else in the process moves: other jobs, REST handlers, instance reports, hub heartbeats and waits all stall.
+- Liveness guarantees hold for async handlers that yield. These are pause, stop, heartbeats and REST answers.
+- Move heavy work to `worker_threads` or a child process, and `await` it from the handler. Built-in worker-thread execution is not part of this release.
+- Wait timers are unref'd. A wait that nothing else keeps alive cannot hold the process open.
+
+[Production](/typescript/operations/production/) has the checklist for running VarMQ in a service.
+
+## Differences from Go
+
+- There is no event-loop goroutine and no goroutine pool. The dispatch loop runs on the JavaScript thread, and the concurrency limit is a count of slots.
+- The idle-worker options, `WithMinIdleWorkerRatio` and `WithIdleWorkerExpiryDuration`, have no equivalent.
+- The batch constants match Go: at most 32 jobs per batch and 32 microseconds between hand-offs.
+- A CPU-bound handler blocks the whole process. In Go it runs on its own goroutine.
+- An adapter source that runs dry is retried every 100 ms. Go retries every second, for batch-acknowledgeable sources only. A credit pass that starts no job 64 times in a row marks the source dry until the next retry.
+
+The Go page is [How it works](/concepts/how-it-works/).
+
+Next: [worker types](/typescript/guides/worker-types/).

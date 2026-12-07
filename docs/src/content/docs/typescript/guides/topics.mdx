@@ -1,0 +1,94 @@
+---
+title: Topics
+description: "Publish once, and every subscribed worker gets its own job. Topics are in-memory only."
+---
+
+A `Topic<T>` is a fan-out exchange. You publish a payload once. Every worker that subscribed before the publish gets its own job for it. A topic is not a replayable log: a worker that subscribes later does not see old payloads. Topics live in the memory of one process.
+
+```ts
+// A topic fans every published payload out to each subscribed worker.
+const topic = new Topic<string>()
+const mail: string[] = []
+const audit: string[] = []
+const mailer = new Worker<string>((job) => void mail.push(job.data))
+const auditor = new Worker<string>((job) => void audit.push(job.data))
+mailer.withTopic(topic)
+auditor.withTopic(topic)
+
+topic.publish("a")
+topic.publish("b")
+await Promise.all([mailer.wait(), auditor.wait()])
+console.log(`mail: ${mail.join(",")}`)
+console.log(`audit: ${audit.join(",")}`)
+```
+
+## Creating a topic and subscribing
+
+`new Topic<T>(options?)` makes a topic. `worker.withTopic(topic, options?)` subscribes a worker and returns a `Subscription<T>`. Only a plain `Worker` can subscribe. `ErrWorker` and `ResultWorker` have no `withTopic`.
+
+A subscription is one more source of its worker, next to its queues. A worker can subscribe to several topics and bind queues as well. A worker cannot subscribe to the same topic twice. The second call throws `DuplicateSubscriptionError`.
+
+A subscribed worker needs no queue. Each payload becomes a job of that worker. The job gets its id from that worker's id generator. [Job IDs](/typescript/guides/job-ids/) covers generators.
+
+## Publishing
+
+`topic.publish(data)` adds the payload and wakes every subscribed worker. It returns a boolean.
+
+- `true`: the payload was accepted. Every subscriber will get it.
+- `false`: no subscriber got it. This happens when the topic has no subscriptions, when it is closed, and when it is full.
+
+`publish` is synchronous and does not wait for the workers. A slow subscriber does not block the publisher or the other subscribers.
+
+A topic gives each subscription at most one job per payload. It does not retry. [Persistence](/typescript/persistence/overview/) covers queues that survive a process exit.
+
+## How a topic stores payloads
+
+The topic stores a payload once, in a shared in-memory log. Each subscription has its own position in the log. A payload is freed after the slowest subscription has read it. So the memory use follows the slowest subscriber, not the number of subscribers.
+
+A subscription reads only payloads that were published after it subscribed.
+
+## Unsubscribing
+
+`subscription.unsubscribe()` ends the subscription. It drops the payloads that the subscription has not read, and it removes the source from the worker. The call is safe to repeat. `subscription.close()` does the same.
+
+`topic.close()` unsubscribes every subscription. Later `publish` calls return `false`. A worker that subscribes to a closed topic gets an inert handle that reads nothing.
+
+A subscription has `len`, the payloads it has not read, and `purge()`, which skips them. It has no `add`: the topic is the only producer. `purge()` never takes payloads that other subscribers still need. `topic.numSubscribers` counts the subscriptions in this process.
+
+## Capacity
+
+`TopicOptions.capacity` bounds the unread payloads of the slowest subscription. A value below 1 means no limit. When the slowest subscription holds `capacity` unread payloads, `publish` returns `false`, and no subscriber gets the payload.
+
+```ts
+const topic = new Topic<string>({ capacity: 2 })
+const worker = new Worker<string>(() => {}, { autoRun: false })
+worker.withTopic(topic)
+
+console.log(topic.publish("a")) // true
+console.log(topic.publish("b")) // true
+console.log(topic.publish("c")) // false: 2 payloads are unread
+worker.start()
+await worker.wait()
+console.log(topic.publish("d")) // true: the worker read both
+```
+
+`topic.isFull` tells you whether the topic is at its capacity now. The answer can change right after. On a subscription, `isFull` is true when that subscription is the one that makes `publish` return `false`.
+
+## Priority and strategy
+
+A topic subscription is one more source of its worker. The worker's [strategy](/typescript/guides/strategies/) picks which source gives the next job. `TopicSubscribeOptions.priority` ranks the subscription the way `QueueOptions.priority` ranks a queue.
+
+```ts
+worker.withTopic(orders, { priority: 1 }) // read orders before other sources
+```
+
+With the default `"priority"` strategy, a subscription ranked 1 and a queue with no rank give the subscription's payloads first. If the two have the same rank, the one bound first goes first. [Strategies](/typescript/guides/strategies/#what-priority-does-under-the-other-strategies) covers the other strategies.
+
+## Differences from Go
+
+- A topic is in-memory, as in Go. It is not stored on shared storage.
+- `withTopic(topic, { priority })` takes a `TopicSubscribeOptions` object. Go has `WithTopicPriority`.
+- `new Topic<T>({ capacity })` takes a `TopicOptions` object. Go has `WithTopicCapacity`.
+- A second subscription of one worker to a topic throws `DuplicateSubscriptionError`.
+
+The Go page is [Topics](/guides/topics/).

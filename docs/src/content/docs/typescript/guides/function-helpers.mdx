@@ -1,0 +1,54 @@
+---
+title: Function helpers
+description: func, errFunc and resultFunc let you add functions as jobs, instead of writing a handler for your own data type.
+---
+
+Sometimes you do not want to define a data type for a job. `func()`, `errFunc()` and `resultFunc()` build a handler that runs a function that you pass as the job data. You then add the functions as jobs.
+
+| Helper | Use with | The job function returns |
+| --- | --- | --- |
+| `func()` | `Worker` | nothing, or a promise of nothing. Throw to fail |
+| `errFunc()` | `ErrWorker` | an `Error` to fail, `null` or `undefined` to pass, or a promise of those |
+| `resultFunc<R>()` | `ResultWorker` | the result `R`, or a promise of `R`. Throw to fail |
+
+## Try it
+
+```ts
+import { ErrWorker, ResultWorker, Worker, errFunc, func, resultFunc } from "@goptics/varmq"
+
+// Each job is a function. The worker calls it.
+const worker = new Worker(func())
+const queue = worker.bindQueue()
+queue.add(() => console.log("hello"))
+await worker.wait()
+
+// An error function returns an Error to fail the job.
+const checks = new ErrWorker(errFunc())
+const checked = checks.bindQueue().add(() => new Error("nope"))
+console.log(`failed: ${(await checked!.err())?.message}`)
+
+// A result function returns the result of the job.
+const sums = new ResultWorker(resultFunc<number>())
+const sum = sums.bindQueue().add(() => 1 + 2)
+console.log(`sum: ${await sum!.result()}`)
+```
+
+The helper fixes the type of the worker. `new Worker(func())` is a `Worker<() => void | Promise<void>>`, so the queue accepts only functions.
+
+## Details
+
+- The helpers call the function on `job.data`. The function's return value follows the rules of the worker type. [Worker types](/typescript/guides/worker-types/) shows them.
+- A function cannot be serialized to JSON. So these helpers never work with persistent or distributed queues. Use them with in-memory queues and topics.
+- The helpers add no check. The payload type forbids `null`. If a `null` payload gets in anyway, the job fails with the runtime `TypeError`.
+- The functions can be `async`. The worker waits for the promise.
+- A function can close over variables of the calling code. That is the main reason to use a helper.
+
+[Errors](/typescript/guides/errors/) says where a failure of a job function is reported. [Concurrency](/typescript/guides/concurrency/) covers how many functions run at once.
+
+## Differences from Go
+
+- The helpers are `func`, `errFunc` and `resultFunc`, in camelCase. Go has `Func`, `ErrFunc` and `ResultFunc`.
+- Go checks for a nil function and returns `errNilFunction` ("provided function is nil"). TypeScript has no such check.
+- A job function can be `async`. Go recovers a panic in the job function and counts the job as failed. TypeScript has no panic: a throw or a rejection fails the job in the same way.
+
+The Go page is [Function helpers](/guides/function-helpers/).

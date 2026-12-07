@@ -1,0 +1,83 @@
+---
+title: Adding many jobs
+description: "Add an array of jobs in one call with addAll, then wait for the group and read its results or errors."
+---
+
+`addAll(items)` adds many jobs in one call. It returns one group handle for the whole batch. You wait on that handle, or you read the results or errors of the members. Each item is `{ data, id?, priority? }`.
+
+```ts
+// addAll returns one group handle for the whole batch.
+const doubler = new ResultWorker<number, number>((job) => job.data * 2)
+const group = doubler.bindQueue().addAll([{ data: 1 }, { data: 2 }, { data: 3 }])
+const results: number[] = []
+for await (const r of group.results()) results.push(r.data!)
+console.log(`results: ${results.join(",")}`)
+
+// An error group streams the errors of its failed members.
+const checker = new ErrWorker<number>((job) => (job.data % 2 === 1 ? new Error(`odd ${job.data}`) : null))
+const checks = checker.bindQueue().addAll([{ data: 1 }, { data: 2 }, { data: 3 }])
+const errors: string[] = []
+for await (const e of checks.errs()) errors.push(e.message)
+console.log(`errors: ${errors.join(",")}`)
+```
+
+## The group handle
+
+The handle type follows the worker type.
+
+| Worker | `addAll` returns | Extra members |
+| --- | --- | --- |
+| `Worker` | `GroupJobHandle` | none |
+| `ErrWorker` | `ErrGroupJobHandle` | `errs()`, `drain()` |
+| `ResultWorker` | `ResultGroupJobHandle<R>` | `results()`, `drain()` |
+
+Every group handle has `numPending` and `wait()`. `numPending` counts the members that are not closed: queued, running or waiting to close. `wait()` resolves when every member is closed. It takes `{ signal }` like the other waits.
+
+A group from an in-memory queue is awaitable. `await group` is the same as `await group.wait()`. A group from a durable queue is not awaitable. Always call `group.wait()` on a durable group.
+
+An empty array gives a group that is already done. `wait()` resolves at once and the streams end.
+
+## Items the queue refuses
+
+A queue can refuse a member: it is full, it is closed, or a member with the same id waits. A refused member never runs, but it still counts the group down. The group does not wait for it. `addAll` does not tell you which items were refused. The queue's `len` and `isFull` give you hints. [Queues](/typescript/guides/queues/#capacity) covers capacity.
+
+An item `id` is a dedup id. The queue adds the prefix `g:` to it, so item `"a"` and an `add` with `jobId: "a"` do not collide. For an item with no `id`, the worker's id generator runs. In memory, a non-empty generated id also gets the `g:` prefix. On a durable queue, a generated id is used as it is, with no prefix. [Job IDs](/typescript/guides/job-ids/) covers ids.
+
+On a priority queue, each item can carry a `priority`. An item without one uses 0.
+
+## Reading results
+
+`group.results()` is an `AsyncIterable<JobResult<R>>`. Each `JobResult` has:
+
+- `jobId`, the member's id;
+- `data`, the handler's return value. It is absent when the job failed;
+- `error`, the handler's error, or `null` on success.
+
+The iteration ends when every member is closed. Results arrive in the order the members finish. With a concurrency above 1 that can differ from the order of the array. Use `jobId` to match a result to its item.
+
+## Reading errors
+
+`group.errs()` is an `AsyncIterable<Error>`. It gives the errors of the members that failed, and nothing for members that passed. It ends when every member is closed. A failure in a group member also reaches the worker's `errs()` and the error handler. [Errors](/typescript/guides/errors/) covers both.
+
+## If you do not read the stream
+
+The group streams have no size limit. Outputs wait in memory until you read them. If you only need to know that the group is done, call `group.drain()`. It discards the outputs that wait and the later ones. The iteration still ends when the group completes. Then use `wait()`.
+
+```ts
+const group = errQueue.addAll(items)
+group.drain()
+await group.wait()
+```
+
+## On durable queues
+
+`addAll` on a durable queue is async. A member whose adapter `enqueue` rejects counts as a refused member: it is counted off, and the other members still go in. The error goes to that member's slot in `errs()` or `results()`, and to the worker's error stream when a worker is bound. A group from a producer queue with no worker has no worker error stream. An error group or a result group still gets the error in `errs()` or `results()`. A group from a plain `Worker` has no slot for it, so the error is dropped. [Persistence](/typescript/persistence/overview/) covers producers.
+
+## Differences from Go
+
+- `addAll` takes an array of `{ data, id?, priority? }`. Go takes a slice of `Item[T]`.
+- The streams are async iterables, not channels. Go closes its channel when the group ends. In TypeScript the iteration ends.
+- `drain()` exists on error and result groups only. A single job has no `drain`.
+- A durable member whose `enqueue` rejects is a refused member, as in Go. The error goes to its slot in `errs()` or `results()`.
+
+The Go page is [Adding many jobs](/guides/adding-many/).

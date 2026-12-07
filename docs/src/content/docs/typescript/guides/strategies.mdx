@@ -1,0 +1,100 @@
+---
+title: Strategies
+description: "How a worker with several queues picks the next job: the priority, round-robin, max-len and min-len strategies."
+---
+
+A worker can have several sources bound to it. A source is a queue, a priority queue or a topic subscription. When a slot is free, the worker needs a rule for which source gives the next job. That rule is the strategy. [Workers and queues](/typescript/concepts/workers-and-queues/) explains sources.
+
+## Choosing a strategy
+
+Each source has a rank: the `priority` in `QueueOptions` or in `TopicSubscribeOptions`. A lower rank goes first. The list is every source ordered by rank, with ties in the order you bound them. A source with no rank gets the largest rank, so it comes after every ranked source.
+
+`Strategy` has four values. The `strategy` option sets one when you create the worker. `configureDefaults({ strategy })` changes the default for workers that you create after the call.
+
+| Strategy | Takes the next job from | Ties |
+| --- | --- | --- |
+| `"priority"`, the default | the source with the lowest rank that has a waiting job | the source bound first |
+| `"round-robin"` | the next source in turn that has a waiting job | not applicable: it takes turns |
+| `"max-len"` | the source with the most waiting jobs | the source that comes first in the list |
+| `"min-len"` | the source with the fewest waiting jobs, ignoring empty sources | the source that comes first in the list |
+
+```ts
+// One worker can read from several queues. With one slot and the
+// round-robin strategy the sources take turns.
+const order: string[] = []
+const worker = new Worker<string>((job) => void order.push(job.data), {
+  concurrency: 1,
+  strategy: "round-robin",
+  autoRun: false,
+})
+const a = worker.bindQueue()
+const b = worker.bindQueue()
+a.add("a1")
+a.add("a2")
+b.add("b1")
+b.add("b2")
+
+worker.start()
+await worker.wait()
+console.log(`order: ${order.join(",")}`)
+```
+
+A few rules hold for all four:
+
+- **Empty sources are skipped.** A strategy chooses only among sources that have a job waiting.
+- **The strategy is fixed when the worker is created.** The worker has no call to change it later.
+- **It decides every job.** With two or more sources, the worker gives out one job at a time. It picks the source again each time, from the source lengths at that moment. With a single source it can give a batch.
+
+## Priority: the default
+
+`QueueOptions.priority` sets the rank of a queue when you bind it. It works on `bindQueue`, `bindPriorityQueue`, `withQueue` and `withPriorityQueue`.
+
+```ts
+const worker = new Worker<string>((job) => void console.log(job.data), { autoRun: false })
+const emails = worker.bindQueue({ priority: 10 })
+const alerts = worker.bindQueue({ priority: 0 })
+
+emails.add("email")
+alerts.add("alert")
+
+worker.start()
+await worker.wait() // prints alert, then email
+```
+
+The emails were added first but run last. The worker takes from the first source in the list that has a job waiting. A source with no rank set comes after every source with a smaller rank. Sources with the same rank go in the order you bound them.
+
+Priority does not share. While a source with a lower rank has jobs waiting, a source with a higher rank gets none. A busy `alerts` queue can keep `emails` waiting.
+
+A topic subscription is in the same list. `worker.withTopic(topic, { priority })` sets its rank. See [topics](/typescript/guides/topics/#priority-and-strategy).
+
+:::note
+This is the rank of a whole source. It is not the priority you pass to `add` on a priority queue. That one orders the jobs inside one queue. See [queues](/typescript/guides/queues/#fifo-and-priority-queues).
+:::
+
+## Round-robin
+
+The worker goes through the list one source per job, then starts over. It skips a source that is empty when its turn comes, so once a source is empty, the others share the turns.
+
+## max-len and min-len
+
+Both compare how many jobs wait in each source, read again for every job.
+
+- **`"max-len"`** takes from the longest source. Each job it takes makes that source shorter. While nothing new arrives, the turns pass to the next-longest source.
+- **`"min-len"`** takes from the shortest source that is not empty. It runs a short source to empty, then moves to the next shortest. A long source waits while any shorter source still has jobs.
+
+On a tie, both take the source that comes first in the list.
+
+With a concurrency above 1, several jobs run at once. "In order" here means the order in which the jobs leave the queues. Their output can interleave.
+
+## What priority does under the other strategies
+
+Under `"round-robin"`, `"max-len"` and `"min-len"`, the rank no longer chooses the source. It only fixes the order of the list. That order sets the turn order for round-robin and breaks the ties for max-len and min-len.
+
+## Differences from Go
+
+- The strategies are the strings `"priority"`, `"round-robin"`, `"max-len"` and `"min-len"`. Go has the constants `Priority`, `RoundRobin`, `MaxLen` and `MinLen`.
+- The rank is `priority` in `QueueOptions` and in `TopicSubscribeOptions`. Go has `WithQueuePriority` and `WithTopicPriority`.
+- The default strategy is `"priority"`. It is set with the `strategy` option or `configureDefaults`.
+- A worker with two or more sources, or a priority queue, does not batch. A worker whose only source is batch-acknowledgeable storage uses credit dispatch. [Persistence](/typescript/persistence/overview/) covers it.
+
+The Go page is [Strategies](/guides/strategies/).

@@ -12,8 +12,6 @@ import Examples from '../components/home/Examples.astro';
 import Index from '../components/home/Index.astro';
 import Close from '../components/home/Close.astro';
 import { Home } from '../components/fd/home';
-import logoDark from '../assets/logo-dark.svg?url';
-import logoLight from '../assets/logo-light.svg?url';
 
 const title = 'Worker pools and job queues for Go';
 const tagline =
@@ -26,7 +24,7 @@ const tagline =
 	description="Worker pools and job queues for Go that keep jobs in memory, or in Redis or SQLite so they survive a restart."
 	home
 >
-	<Home client:load pathname={Astro.url.pathname} params={Astro.params} logo={{ light: logoLight, dark: logoDark }}>
+	<Home client:load pathname={Astro.url.pathname} params={Astro.params}>
 		<div class="home-page">
 			<Hero title={title} tagline={tagline} />
 			<div class="home-jobs not-content not-prose">

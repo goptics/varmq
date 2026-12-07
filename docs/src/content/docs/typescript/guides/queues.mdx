@@ -1,0 +1,108 @@
+---
+title: Queues
+description: FIFO and priority queues, capacity, what add returns when a queue is full, len, purge and close, and pausing a queue.
+---
+
+A queue holds the jobs that wait for a worker. You bind a queue to a worker, then add jobs to the queue. [Workers and queues](/typescript/concepts/workers-and-queues/) explains the model. This page covers the queue calls.
+
+## FIFO and priority queues
+
+`worker.bindQueue()` makes an in-memory FIFO queue. Jobs leave in the order you added them. `worker.bindPriorityQueue()` makes an in-memory priority queue. Jobs leave by priority number, and a lower number goes first. Jobs with the same number leave in the order you added them.
+
+| Facade | `add` | `addAll` |
+| --- | --- | --- |
+| `Queue`, `ErrQueue`, `ResultQueue` | `add(data, options?)` | `addAll(items)` |
+| `PriorityQueue`, `ErrPriorityQueue`, `ResultPriorityQueue` | `add(data, priority, options?)` | `addAll(items)`, each item may carry `priority` |
+
+An item in `addAll` on a priority queue that has no `priority` uses 0. [Adding many jobs](/typescript/guides/adding-many/) covers `addAll`.
+
+```ts
+// autoRun: false keeps the worker idle until start(), so all three jobs are
+// queued before the first one is picked. Lower number = served first.
+const worker = new Worker<string>((job) => {
+  console.log(job.data)
+}, { autoRun: false })
+const queue = worker.bindPriorityQueue()
+
+queue.add("background", 10)
+queue.add("urgent", 0)
+queue.add("normal", 5)
+
+worker.start()
+await worker.wait()
+```
+
+:::note
+The priority you pass to `add` orders jobs inside one queue. The `priority` in `QueueOptions` ranks a whole queue among the sources of a worker. [Strategies](/typescript/guides/strategies/) covers that rank.
+:::
+
+A priority queue gives one job at a time to a free slot. A FIFO queue can give a batch. [Concurrency](/typescript/guides/concurrency/) says more.
+
+## Capacity
+
+`QueueOptions.capacity` is the most jobs a queue holds while they wait. A value below 1 means no limit. The built-in storages support a capacity. A custom storage needs a `setCapacity(n)` method to support it.
+
+When the queue is full, `add` returns `null` and the job does not run. `add` also returns `null` when the queue is closed or when a job with the same `jobId` waits. Always test the result for `null`.
+
+```ts
+const worker = new Worker<number>(() => {}, { autoRun: false })
+const queue = worker.bindQueue({ capacity: 2 })
+
+queue.add(1)
+queue.add(2)
+console.log(queue.add(3)) // null: the queue is full
+console.log(queue.isFull) // true
+```
+
+`isFull` is true once the queue reaches its capacity. It is always false for a queue without one. On a durable queue `isFull` is an async method, so use `await queue.isFull()`.
+
+## len, purge and close
+
+- `queue.len` is the number of jobs that wait in this queue's storage. It does not count running jobs. It does not count jobs that a worker parked after a pause or stop.
+- `queue.submitted` is the number of jobs the queue accepted. A refused `add` does not count.
+- `queue.purge()` closes every job that has not started. That includes jobs waiting in the storage and jobs a worker took into a batch. Running jobs finish. A job that was in a group still counts its group down.
+- `queue.close()` closes the storage. Later adds return `null`. Jobs that already wait still run.
+
+On an in-memory queue `len` is a property. On a durable queue it is an async method. See [sync and async facades](#sync-and-async-facades).
+
+## Pausing a queue
+
+`await queue.pause()` stops the queue from handing out jobs. Adds still land, and running jobs finish. `await queue.resume()` undoes it and wakes the bound workers. `queue.isPaused` tells you the state.
+
+This is not the worker's `pause()`. A paused queue holds its own jobs, and they are not counted as pending jobs of the worker. A resume reaches every worker bound to the same storage. It also works after `close()`, so jobs that wait in a closed queue still run.
+
+`pause()` rejects with `PauseUnsupportedError` when the storage cannot pause. The built-in in-memory storages can. For a durable queue the pause reaches every process that reads the storage. [Persistence](/typescript/persistence/overview/) covers that.
+
+## Sync and async facades
+
+Overloads pick the facade from the storage you bind. In-memory storage gives a synchronous facade. Storage with `acknowledge` gives an async one.
+
+| | In-memory facade | Durable facade |
+| --- | --- | --- |
+| `add`, `addAll` | synchronous, return the handle | async, return `Promise<handle \| null>` |
+| `len` | property, this storage only | method `len(): Promise<number>`, this storage only |
+| `isFull` | property | method `isFull(): Promise<boolean>` |
+| `purge`, `close` | synchronous | async |
+| `pause`, `resume` | `Promise<void>` that completes at once | `Promise<void>` |
+
+## Pending counts
+
+`worker.numPending` counts jobs that have not started. It is a synchronous hint. For storage that lives in another process, it is a cached value that can lag. `await worker.numPendingExact()` reads the length of every source. [Waiting](/typescript/guides/waiting/#numpending-and-numprocessing) says when to use each.
+
+## Your own queue
+
+`worker.withQueue(storage)` and `worker.withPriorityQueue(storage)` bind storage you supply. In-memory storage implements `IQueue` or `IPriorityQueue`. The storage must provide `enqueueOnce`, so the queue can refuse a duplicate id. The built-in `MemoryQueue` and `MemoryPriorityQueue` do this.
+
+Storage with an `acknowledge` method is durable. You write an adapter for it, because the package ships none. [Persistence](/typescript/persistence/overview/) and [adapters](/typescript/persistence/adapters/) cover that.
+
+A worker can bind many queues and topics. [Strategies](/typescript/guides/strategies/) covers how it picks the next job from them.
+
+## Differences from Go
+
+- In-memory `add` is synchronous. It returns the handle or `null`. Go returns the handle and a `bool`.
+- Durable `add`, `len()`, `purge()`, `close()` and `pause()` are async.
+- A durable `add` rejects when the adapter's `enqueue` rejects. Go's `Enqueue` returns only a `bool`. A refusal still returns `null`.
+- `queue.len` is a property on an in-memory queue. Go has the method `Len()`.
+- Queue `pause()` and `resume()` return promises, even on an in-memory queue.
+
+The Go page is [Queues](/guides/queues/).

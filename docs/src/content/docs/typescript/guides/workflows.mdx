@@ -1,0 +1,150 @@
+---
+title: Workflows
+description: "Run tasks on several queues in a set order, pass results between them, and undo finished work when a later task fails."
+---
+
+A `Workflow` is a DAG of named tasks. Each task is a job bound for a queue. The workflow store keeps the state, and the queues run the jobs. A task runs when its dependencies finish.
+
+## A first workflow
+
+The workflow below uploads a file, makes two thumbnails from it, then sends an email that uses both thumbnail results.
+
+```ts
+const store = new MemoryWorkflowStore()
+
+const upload = new ResultWorker<string, string>((job) => {
+  console.log("upload")
+  return `file:${job.data}`
+}).bindQueue()
+const thumbs = new ResultWorker<number, number>((job) => {
+  console.log(`thumb ${job.data}`)
+  return job.data * 10
+}).bindQueue()
+const email = new ErrWorker<string>(async (job) => {
+  // A task reads the results of its dependencies through TaskContext.
+  const ctx = TaskContext.from(job)!
+  const small = await ctx.result<number>("small")
+  const large = await ctx.result<number>("large")
+  console.log(`email ${small}+${large}`)
+  return null
+}).bindQueue()
+
+const wf = new Workflow(store, { id: "release" })
+const up = wf.add("upload", upload, "x")
+const small = wf.add("small", thumbs, 64).after(up)
+const large = wf.add("large", thumbs, 512).after(up)
+wf.add("email", email, "to").after(small, large)
+
+await wf.submit()
+const record = await wf.wait()
+console.log(`workflow: ${record.state}`)
+```
+
+`upload` has no dependencies, so it runs first. `small` and `large` wait for `upload`. `email` waits for both. The run ends with the state `completed`.
+
+## Tasks and dependencies
+
+```text
+new Workflow(store, { id?, failFast?, undoOnCancel?, pollMs? })
+wf.add(name, queue, data)       -> WorkflowTask
+task.after(...deps)             deps must be added earlier (no cycles by construction)
+task.always()                   run even when a dependency failed or was cancelled
+task.undo(queue, data)          compensation job, run when the workflow compensates
+task.priority(n)                priority queue tasks only
+await wf.submit()               validates, stores the plan, pushes the roots
+await wf.wait()                 resolves with the final WorkflowRecord
+await wf.status()  /  wf.cancel()  /  Workflow.open(store, id)
+```
+
+- Ids and task names match `[A-Za-z0-9_.-]`. A workflow id is up to 128 bytes and is not `index`. A task name is up to 64 characters. An empty `id` generates one.
+- `data` is checked against the queue's type, so a task cannot get data of the wrong type.
+- A dependency must be a task of the same workflow that you added earlier. So a cycle cannot form.
+- `after` and the other task methods return the same task, so you can chain them.
+- Task job ids are `wf:<workflow>:<task>`. An undo job adds `:undo`. A plain `add` with the `wf:` prefix is refused.
+- Builder mistakes are recorded, and `submit` rejects with a `WorkflowPlanError` that lists every problem. The mistakes are a bad name, an unknown queue and a dependency on a later task. A failed submit leaves the workflow unsubmitted, so you can fix it and submit again.
+- A builder call after `submit` does not throw. It records a `WorkflowSubmittedError`, and that error appears in the `WorkflowPlanError` of a later `submit()`.
+
+### When a dependency fails
+
+A task whose dependency failed or was cancelled is cancelled too, and so are the tasks that depend on it. `task.always()` changes that. An `always()` task runs once its dependencies have ended, even if one failed or was cancelled. It can read `ctx.failed(dep)` to see which one.
+
+A failed task that has at least one dependent, where every dependent is an `always()` task, does not fail the workflow. A failed task with no dependents does fail it. `failFast: true` cancels every waiting task at the first failure that no `always()` task absorbs. A pending task is cancelled when a worker takes it. A task that already runs finishes. `always()` tasks still run.
+
+### Which queues a task can use
+
+A task can target an in-memory queue facade, a durable queue facade or a producer queue. Each has a `workflowItem` method. `task.priority(n)` works only for a task on a priority queue. On a FIFO queue it is a plan error. The undo job of a priority queue task goes in at priority 0.
+
+All the queues of one workflow must share the store's scope. [Workflows across processes](#workflows-across-processes) covers scopes.
+
+## Passing results between tasks
+
+A task handler reads the results of its dependencies with `TaskContext.from(job)`. It returns `undefined` for a plain job. On the context:
+
+- `await ctx.result<T>(dep)` returns the result of the dependency `dep`, parsed from JSON.
+- `await ctx.failed(dep)` tells you whether `dep` failed or was cancelled.
+
+A result is stored as JSON. A result with no JSON form fails the task. The memory store refuses a result over its limit with `ResultTooLargeError`. The limit is 64 KiB by default, and `new MemoryWorkflowStore({ resultLimit })` changes it. Durable stores apply 64 KiB, counted as the UTF-8 bytes of `JSON.stringify`. [Persistence](/typescript/persistence/overview/) covers durable results.
+
+Reading a failed dependency throws `DepFailedError`. Reading one that left no result, or a name that is not a dependency, throws `NoResultError`. An undo job can read the result of its own task.
+
+## Submitting and waiting
+
+`await wf.submit()` validates the plan, stores it and queues the roots. Submitting again is safe: the same id with the same plan shape succeeds, and the same id with another plan rejects with `WorkflowExistsError`.
+
+`await wf.wait()` resolves with the final `WorkflowRecord`. It polls the store, every 50 ms by default. `pollMs` changes the period. A store read error rejects the wait early. `wait({ signal })` rejects with the signal's reason when the signal aborts.
+
+`await wf.status()` returns the current record. `Workflow.open(store, id)` makes a handle to a workflow that was submitted before, in this process or another. On that handle you can call `status()`, `wait()` and `cancel()`. `submit()` on that handle throws `WorkflowSubmittedError`. An `add` on it does not throw. An invalid id gives a handle whose calls fail with `WorkflowNotFoundError`.
+
+## Workflow states
+
+| State | Meaning |
+| --- | --- |
+| `running` | tasks are waiting, pending or running |
+| `completed` | every task ended and nothing failed |
+| `failed` | a failure that no `always()` task absorbed, and no undo has to run |
+| `compensating` | undo jobs run |
+| `compensated` | every undo job finished |
+| `compensation_failed` | an undo job failed |
+| `cancelled` | the workflow was cancelled, and no undo has to run |
+
+A task has the states `waiting`, `pending`, `processing`, `completed`, `failed` and `cancelled`. The record lists the tasks, with times in Unix ms.
+
+## Undo
+
+`task.undo(queue, data)` sets a compensation job. It is queued only if its task completed and the workflow later failed or was cancelled with undo on. Each undo waits for the undo jobs of the completed tasks that depend on it, so the undos run in reverse order. A task can have one undo. A second call is a plan error.
+
+The workflow ends `compensated` when every undo finished, and `compensation_failed` when one failed. A failure that happened before a cancel keeps its undo even if you cancel later.
+
+## Cancelling a workflow
+
+`await wf.cancel()` cancels the workflow. Tasks that wait are cancelled. A task that is pending is cancelled when a worker takes it. A task that already runs finishes. Then the undo jobs of the completed tasks run, if the workflow was submitted with `undoOnCancel`. That option is `true` by default.
+
+`PATCH /workflows/{id}/actions/cancel?undo=false` over REST can only narrow the option. See [REST API](/typescript/operations/rest-api/).
+
+## Workflows across processes
+
+### Stores and scopes
+
+- `MemoryWorkflowStore` lives in one process. Use it with in-memory queues. Its state is lost with the process. `new MemoryWorkflowStore({ resultLimit?, retentionMs? })` sets the result limit and how long an ended workflow stays. The default is 7 days.
+- A durable store implements `WorkflowStore` with `submit`, `cancel`, `runnable`, `depResult`, `record`, `finishTask` and `scopeId`. The contract text on each method of the exported `WorkflowStore` type, in `dist/workflow/store.d.ts`, is the rule. Transitions are idempotent. `finishTask` settles the job, records the outcome and pushes what it releases, atomically or in a way that redelivery makes safe. A second finish changes nothing.
+- All the queues of a workflow must share the store's scope. A durable queue names its identity with `queueId()` and `scopeId()`. A queue from another scope fails the plan with `ScopeMismatchError`. [Adapters](/typescript/persistence/adapters/) covers both methods.
+- `registerWorkflowStore(store)` makes a store findable by scope. A worker that pops a task finds its store by the scope in the job tag. A scope has one store, and a second one raises `ScopeRegisteredError`. Register the store in every consuming process.
+- A worker checks `runnable` before a task runs. If the store does not know the workflow, the task is cancelled without running. Any other store error is reported, and the task runs.
+
+### Missing store
+
+A consumer that pops a workflow task whose scope has no registered store cannot run it. It reports a rate-limited error that names the scope, does not run the task, and leaves the job unacknowledged. The adapter's `len()` may count pending items: those that were dequeued and not acknowledged. Then this held task keeps `wait()` and `waitUntilIdle()` pending on that worker. It stays so until you register the store and the adapter redelivers the item, or until the item is removed. Register stores before you bind queues that may receive tasks.
+
+### Crash recovery
+
+The pre-run check and `finishTask` make redelivery safe. A second finish never pushes twice, and a redelivered task that already ended is cancelled without running. A local registry wakes the workers of this process as soon as a finish pushes work to their queue. Other processes wake through the adapter's notifications or its 100 ms resync.
+
+## Differences from Go
+
+- A workflow takes a store: `new Workflow(store, { id, failFast, undoOnCancel, pollMs })`. Go has `WithWorkflowID`, `WithFailFast` and `WithUndoOnCancel`.
+- `wf.add(name, queue, data)` checks `data` against the queue's type. Go 1.27 has the same through generic methods.
+- The plan hash differs from Go's in field order and number format. A resubmit of one workflow id from Go and from TypeScript can raise `WorkflowExistsError`. `-0` and integers above 2^53 do not round-trip.
+- `MemoryWorkflowStore` takes `resultLimit` and `retentionMs`. Go has `WithResultLimit` and `WithWorkflowRetention` on its store.
+- No storage adapters ship with the package. A durable workflow store is one that you supply.
+
+The Go page is [Workflows](/guides/workflows/).

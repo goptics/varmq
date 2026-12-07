@@ -1,0 +1,103 @@
+---
+title: Waiting
+description: "Wait until a worker goes idle, pauses or stops, or until one job finishes, and bound any wait with an AbortSignal."
+---
+
+Every wait on a worker returns a promise. The promise resolves when the condition holds. [Lifecycle](/typescript/concepts/lifecycle/) describes the states that the waits watch.
+
+## wait and waitUntilIdle
+
+`worker.wait()` resolves when no job runs and none waits. Call it after you add jobs, to know that the work is done.
+
+```ts
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+```
+
+While the worker is `Paused`, `Pausing`, `Stopping` or `Stopped`, `wait()` waits only for the running jobs. Jobs that still wait in the queues do not hold it.
+
+`worker.waitUntilIdle()` is stricter. It resolves once the worker is `Idle` with nothing pending or processing. A worker that is `Paused` is not `Idle`, so this wait keeps waiting until the worker is running again and has drained.
+
+A job handle has its own `wait()`. It resolves when that one job is closed: processed, purged or closed by hand. Do not `await job.wait()` inside the handler of that job. It resolves only after the handler returns. A group handle from `addAll` also has `wait()`. [Adding many jobs](/typescript/guides/adding-many/) covers it.
+
+### Waiting with a time limit
+
+Every wait takes `{ signal }`. When the signal aborts, the wait rejects with the signal's reason. The wait leaves no timer or listener behind. `AbortSignal.timeout(ms)` gives a time limit.
+
+```ts
+await worker.stopAndWait({ signal: AbortSignal.timeout(1000) })
+```
+
+Aborting a wait does not stop the worker or the jobs. It only ends the wait. The timers that a wait uses are `unref`'d. A wait that nothing else keeps alive cannot hold the process open.
+
+## Waiting for a state
+
+| Call | Resolves when |
+| --- | --- |
+| `waitUntilIdle()` | the worker is `Idle` with nothing pending or processing |
+| `waitUntilPaused()` | the worker reaches `Paused` |
+| `waitUntilStopped()` | the worker reaches `Stopped` |
+
+`waitUntilPaused()` does not end if a stop comes instead of a pause. Use a signal when that can happen. These calls do not change the state. Call `pause()` or `stop()` yourself.
+
+## Combined calls
+
+Four calls change the state and wait in one step.
+
+| Call | What it does |
+| --- | --- |
+| `pauseAndWait()` | calls `pause()`, then `waitUntilPaused()` |
+| `stopAndWait()` | calls `stop()`, then `waitUntilStopped()` |
+| `waitAndPause()` | `wait()` for all work, then `pause()` |
+| `waitAndStop()` | `wait()` for all work, then `stop()` |
+
+`pauseAndWait` and `stopAndWait` let the running jobs finish and leave the queued jobs in place. `waitAndPause` and `waitAndStop` first run every queued job.
+
+```ts
+let processed = 0
+const worker = new Worker<number>(() => void processed++)
+const queue = worker.bindQueue()
+
+// pause() lets running jobs finish, then holds the rest in the queue.
+queue.add(1)
+worker.pause()
+await worker.waitUntilPaused()
+console.log(`paused: ${worker.status}`)
+queue.add(2)
+console.log(`pending while paused: ${worker.numPending}`)
+
+worker.resume()
+await worker.wait()
+console.log(`after resume: ${processed} processed`)
+
+// Waits take an AbortSignal; stopAndWait finishes running jobs first.
+await worker.stopAndWait({ signal: AbortSignal.timeout(1000) })
+console.log(`stopped: ${worker.status}`)
+```
+
+`pause()` and `stop()` let the running job finish. They park the rest of a batch. Parked jobs stay `Queued`. They count in `numPending` but not in the queue `len`. They run first on `resume()` or `restart()`. `queue.purge()` closes the jobs that were parked before it.
+
+## numPending and numProcessing
+
+- `worker.numPending` counts the jobs that have not started: jobs in the sources, jobs held in a batch and jobs parked by a pause or stop. It is a synchronous hint. For storage in another process, it is a cached value that can lag.
+- `await worker.numPendingExact()` reads the length of every source's storage. Use it where an exact count matters.
+- `worker.numProcessing` counts the slots in use. A slot that runs a batch counts once.
+- `worker.numIdleWorkers` counts free concurrency slots. It is for inspection only.
+
+`wait()` and `waitUntilIdle()` read the storage the same way as `numPendingExact()`. They also re-check every 10 ms, because a source that other workers or processes share can drain with nothing to tell this worker. If a storage `len()` rejects, the worker reports the error and the wait uses the cached hint for that check. Items in a paused durable queue count as 0 for waits.
+
+All four values are snapshots. They can change right after you read them.
+
+## Differences from Go
+
+- Waits take `{ signal }` and reject with the signal's reason. Go has `WaitContext(ctx)`.
+- `numPending` is a hint, and `numPendingExact()` is the exact read. Go has one `NumPending`.
+- `numIdleWorkers` is the number of free concurrency slots. In Go it counts idle goroutines in the pool.
+- Waiting timers are `unref`'d, so a wait does not keep a Node or Bun process alive.
+
+The Go page is [Waiting](/guides/waiting/).

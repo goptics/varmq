@@ -1,0 +1,23 @@
+{
+	"title": "TypeScript",
+	"description": "Worker pools and job queues for Node and Bun",
+	"root": true,
+	"pages": [
+		"---Introduction---",
+		"start/introduction",
+		"start/installation",
+		"start/quick-start",
+		"reference/parity",
+		"---Concepts and guides---",
+		"...concepts",
+		"guides",
+		"---Persistence and distribution---",
+		"...persistence",
+		"---Operations---",
+		"...operations",
+		"---Reference---",
+		"reference/examples",
+		"guides/configuration",
+		"reference/upgrading"
+	]
+}

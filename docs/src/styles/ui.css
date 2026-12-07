@@ -838,8 +838,8 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 [data-store-tabs] [data-key='memory'] {
-	--mark: var(--vm-go);
-	--mark-on: #44bf9e;
+	--mark: var(--brand);
+	--mark-on: var(--brand-on-dark);
 }
 
 [data-store-tabs] [data-key='sqlite'] {
@@ -853,7 +853,7 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 :root[data-theme='dark'] [data-store-tabs] [data-key='memory'] {
-	--mark-on: #2e9c7f;
+	--mark-on: var(--brand-on-light);
 }
 
 :root[data-theme='dark'] [data-store-tabs] [data-key='sqlite'] {

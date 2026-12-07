@@ -1,0 +1,86 @@
+---
+title: Quick start
+description: "Run your first VarMQ worker in TypeScript."
+icon: Rocket
+---
+
+This program creates a worker, binds a queue to it and adds two jobs.
+
+```ts
+import { Worker } from "@goptics/varmq"
+
+// Plain worker: the handler runs once per job; a throw fails the job.
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+const queue = worker.bindQueue()
+queue.add("ada")
+queue.add("grace")
+await worker.wait()
+```
+
+It prints `processed ada`, then `processed grace`. The worker runs one job at a time unless you raise the concurrency.
+
+## Line by line
+
+```ts
+const worker = new Worker<string>((job) => {
+  console.log(`processed ${job.data}`)
+})
+```
+
+`new Worker<string>(handler)` builds a worker around a function that handles one job. The type argument is the job data type. `job.data` returns what you passed to `add`. If the handler throws, the job fails. With no options the worker runs one job at a time.
+
+```ts
+const queue = worker.bindQueue()
+```
+
+`bindQueue()` creates a first-in, first-out in-memory queue and binds it to this worker. Jobs added to it go to this worker and no other.
+
+```ts
+queue.add("ada")
+queue.add("grace")
+```
+
+`add()` is synchronous. It puts a job in the queue and returns at once, without waiting for the job to run. It returns a job handle, or `null` if the queue refused the job. This example ignores the handle. [Jobs](/typescript/concepts/jobs/#two-views-of-a-job) covers it.
+
+```ts
+await worker.wait()
+```
+
+`wait()` resolves when nothing is pending and nothing runs. Without it, the program could reach its end before the jobs ran.
+
+## Try it
+
+Pass a concurrency of 2 as the second argument to `Worker`:
+
+```ts
+const worker = new Worker<string>(async (job) => {
+  console.log(`start ${job.data}`)
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  console.log(`done ${job.data}`)
+}, 2)
+```
+
+Both jobs now start before either one is done. With the default concurrency of 1, `start grace` appears only after `done ada`.
+
+## Run the examples
+
+The package source has one example for each feature, and the test suite runs every one. Run an example from a clone after `npm run build`.
+
+```sh
+node --experimental-strip-types --no-warnings examples/basic.ts   # Node >= 22.18 needs no flag
+bun examples/basic.ts
+```
+
+The [examples page](/typescript/reference/examples/) lists every file.
+
+## Differences from Go
+
+- `add()` returns the handle or `null`. Go returns the handle and a `bool`.
+- You wait with `await worker.wait()`, and `wait()` takes an optional `{ signal }`.
+- `Worker` takes the concurrency as a number or as an options object.
+
+The Go page is [Quick start](/start/quick-start/).
+
+Next: [workers and queues](/typescript/concepts/workers-and-queues/).

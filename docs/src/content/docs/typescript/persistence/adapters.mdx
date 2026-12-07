@@ -1,0 +1,118 @@
+---
+title: Adapters
+description: "The interfaces a storage adapter implements, what the worker calls on each one, and notes for adapter authors."
+---
+
+An adapter connects VarMQ to shared storage such as Redis or SQLite. This page lists the interfaces it implements and the rules each method follows. The package ships no adapter, so you write one. [Persistence and distribution](/typescript/persistence/overview/) shows how a bound adapter behaves.
+
+## What you pass and what you get
+
+You pass an adapter to `worker.withQueue(adapter)` or `worker.withPriorityQueue(adapter)`. `withQueue` detects optional capabilities by method name. You get a durable queue facade: `PersistentQueue`, `PersistentErrQueue` or `PersistentResultQueue`, and the priority variants.
+
+To add jobs with no worker, pass the adapter to `new ProducerQueue(adapter)`. The error, result and priority variants exist as well: `ProducerErrQueue`, `ProducerResultQueue` and `ProducerPriority*`.
+
+## The queue interfaces
+
+| Interface | Methods | Required |
+| --- | --- | --- |
+| `IPersistentQueue` | `enqueue(payload, id)`, `dequeue()`, `acknowledge(ackId)`, `reject(ackId, reason)`, `len()`, `purge()`, `close()` | yes |
+| `IPersistentPriorityQueue` | plus `enqueueWithPriority(payload, priority, id)` | for priority |
+| `IDistributedQueue` | plus `subscribe(listener)` | for cross-process wake-ups |
+| `IBatchAcknowledgeable` | `dequeueBatchWithAckIds(max)` | optional |
+| `ResultAcknowledgeable` | `acknowledgeResult(ackId, resultJson)` | optional, needed to keep results |
+| `OutcomeWatcher` / `OutcomeSubscriber` | `watchOutcome(id, fn)` / `subscribeOutcome(id, fn)` | optional, needed for remote job handles |
+| `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable` | `cancelJob(id)`, `onCancel(fn)`, `acknowledgeCancelled(ackId, reason)` | optional, needed for durable cancel |
+| `QueuePauser`, `PauseNotifier` | `pause()`, `resume()`, `paused()`, `onPauseChange(fn)` | optional, needed for queue pause |
+| `setCapacity(n)` | applies `QueueOptions.capacity` | optional |
+| `queueId()`, `scopeId()` | storage identity | required for workflow tasks |
+| `InstanceRegistry` | `reportInstance`, `removeInstance`, `instances` | optional |
+
+In-memory storages (`IQueue`, `IPriorityQueue`) must provide `enqueueOnce`. v1.11 folded the old dedup interfaces into them.
+
+### Core semantics
+
+- Payloads are the JSON strings the worker writes. The envelope has `id`, `status`, `data`, `enqueued_at`, and `wf`, `task` and `undo` for workflow tasks.
+- `enqueue(payload, id)`: `id` is the dedup check id. It is empty unless the caller gave the job an id. A generated id is never offered for dedup. Resolve `false` when the storage is closed, full, or the id is already held.
+- `dequeue()` moves one item to pending and returns it with an ack id. It returns `null` when empty.
+- `acknowledge(ackId)` settles the item as completed. `reject(ackId, reason)` settles it as failed for good and never requeues it.
+- `acknowledge` and `reject` return `false` when the storage could not record the result. The job then stays open and its slot is released. The item stays pending in the adapter.
+- Redelivery is the adapter's job. Requeue a pending item whose consumer died or whose visibility timeout lapsed, and announce it. Make handlers idempotent.
+- A stored payload that does not parse is reported as a worker error (`JobParseError`).
+
+### Distributed notifications
+
+A distributed adapter calls the listener passed to `subscribe` with `"enqueued"` whenever items may have arrived. That covers its own enqueues, the enqueues of other processes, and requeues. The worker wakes on it.
+
+A dry source also re-checks the storage every 100 ms (`persistentResyncMs`). A missed notification delays work and does not lose it.
+
+### Batch pop (credit dispatch)
+
+An adapter that implements `dequeueBatchWithAckIds(max)` and is the only source of the worker is served by credit dispatch. The worker makes one storage call for all free slots, capped at 64. It starts each job at once and buffers nothing.
+
+`remaining` is the length left, or a lower bound. As a distributed queue, the storage must announce items that no enqueue produced, such as requeues.
+
+### Results
+
+With `acknowledgeResult(ackId, resultJson)`, the job of a result worker leaves its result on the storage. Without it, the job is acknowledged with no result.
+
+- The result is `JSON.stringify` of the handler's return value.
+- A value with no JSON form is no result, and the job is acknowledged without one. That covers `undefined`, a function, a BigInt, a cycle and a throwing `toJSON`.
+- The limit is 64 KiB. It counts the UTF-8 bytes of the `JSON.stringify` text. Over the limit is no result.
+- `JobOutcome.result` is the JSON text (a string), not bytes.
+
+### Outcomes
+
+`watchOutcome(id, fn)` calls `fn` once when the job with that id completes, fails or is cancelled. An adapter with it lets a producer handle end with the outcome.
+
+An adapter with `subscribeOutcome` splits this in two steps for a given id: subscribe, enqueue, catch up. An `enqueue` that stores a caller-given id must drop the earlier outcome record of that id in the same step. A re-add then never reports the old outcome.
+
+### Cancel
+
+`cancelJob(id)` marks the job cancelled. A waiting job is dropped when a consumer would pop it. A running job is announced through `onCancel`. It rejects with `JobEndedError` when the record shows the job ended. The adapter settles a cancelled job through `acknowledgeCancelled(ackId, reason)`.
+
+If `acknowledgeCancelled` returns `false`, `cancel()` rejects and the job closes without an ack. The item stays pending in the adapter. Let its visibility timeout redeliver it, or settle it yourself.
+
+### Queue pause
+
+`pause()` and `resume()` are idempotent. `paused()` is a local read with no I/O. While paused, `dequeue` hands out nothing and adds still land. A dequeue that finds the flag set must make `paused()` true before it returns. The storage must turn `paused()` false after a resume from any process it serves.
+
+`onPauseChange(fn)` runs on every change of `paused()`, from this process or another. A bound worker then starts at once on a resume.
+
+### Workflow identity
+
+`queueId()` is the identity of the queue, equal in every process. `scopeId()` is shared with the workflow store. A durable queue takes workflow tasks only when both exist. See [workflows](/typescript/guides/workflows/).
+
+### Inspection and instances
+
+An adapter that implements `QueueInspector` (`queueId`, `queueStats`, `jobs`) is listed by the [REST API](/typescript/operations/rest-api/) when bound. `JobReader` (`job(id)`) adds the one-job read. An adapter that implements `InstanceRegistry` keeps instance records. See [instances](/typescript/operations/rest-api/#instances).
+
+## The reference store
+
+[`examples/fake-store.ts`](https://github.com/goptics/varmq/blob/main/typescript/examples/fake-store.ts) is one in-memory class, `FakeStore`. It implements `IDistributedPriorityQueue` (queue, priority, `subscribe`), `ResultAcknowledgeable`, `OutcomeSubscriber` and `OutcomeWatcher`, `JobCanceller`, `CancelNotifier`, `CancelAcknowledgeable`, `QueuePauser` and `PauseNotifier`.
+
+It does not implement `IBatchAcknowledgeable`, `setCapacity`, `queueId()`, `scopeId()` or `InstanceRegistry`. It has one process and no persistence. The contract suite of the package pins the same behaviour. It lives in the source repository, not in the published files.
+
+## Adapter author notes
+
+- **`Source.exactLen()`:** the exported `Source` interface gained `exactLen(): Promise<number>`. This is an interface break. A custom `Source` written against 0.1.0 must add it. In-memory sources return their synchronous length. An adapter-backed source reads `len()`.
+- **Honest `len()`:** `len()` must report the real item count of the storage. Waits (`wait()`, `waitUntilIdle()`) trust `exactLen` through `len()`. A `len()` that under-reports ends waits early. One that over-reports holds them open.
+- **Failure direction:** waits re-read the storage through `len()`. Only when `len()` rejects does the worker report the error and fall back to the cached hint. That wait then decides from a count that may be stale. A permanently failing `len()` never fails a wait.
+- **Pending items:** you choose whether `len()` counts items that are dequeued but not acknowledged. If it does, `wait()` stays open until every pending item settles. A held item keeps `wait()` and `waitUntilIdle()` pending for as long as the adapter holds it. A held item is a workflow task whose store is missing, a lost finish or a failed ack. Count only waiting items if you want waits to end while items stay pending.
+- **Failed settle:** a failed `acknowledge` or `reject` leaves the job pending and its handle unclosed. `job.close()` on an acked job can reject asynchronously, so await it.
+- **`enqueue` errors:** rejections propagate out of `add()`. Do not swallow I/O errors. Return `false` only for refusals.
+- **`dequeue()` errors:** they go to the error stream of the worker and the dispatch pass ends. They never reject `add()`.
+- **Counts:** the queue `len` of a facade is the `len()` of the adapter. `worker.numPending` is a cached hint. `await worker.numPendingExact()` re-reads the storage.
+
+Test an adapter against the contract suite of the repository. It covers ack and reject failures, redelivery, notifications, outcomes, cancel, pause and the workflow store.
+
+## Differences from Go
+
+- TypeScript only: `Source.exactLen()`. A custom `Source` must implement it.
+- A result with a throwing `toJSON` is no result. Go fails the run on a panicking `MarshalJSON`.
+- The result limit counts UTF-8 bytes of `JSON.stringify`. Go counts `json.Marshal`, which escapes `<`, `>`, `&` and U+2028 and U+2029. A result near the limit can pass in one language and fail in the other.
+- A dry source re-checks the storage every 100 ms, for every dry ack source. Go does it every 1 s, for batch-acknowledgeable sources only.
+- Credit dispatch has a cap on a wall of unrunnable items. A wake goes dry after 64 passes in a row that start nothing, and the resync retries. Go has no cap.
+- A refused cancelled finish leaves the job closed with no ack. Go restores the ack.
+- Ack and reject failures are plain `Error` values with the same messages as Go. There are no classes to match on.
+
+The full list is in [Differences from Go](/typescript/reference/parity/). The Go page is [Adapters](/persistence/adapters/).

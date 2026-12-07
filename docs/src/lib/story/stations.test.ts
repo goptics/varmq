@@ -12,7 +12,7 @@ const go = readdirSync(ROOT)
 	.map((f) => readFileSync(join(ROOT, f), 'utf8'))
 	.join('\n');
 const pages = ['sqlite', 'redis']
-	.map((p) => readFileSync(join(ROOT, `docs/src/content/docs/persistence/${p}.mdx`), 'utf8'))
+	.map((p) => readFileSync(join(ROOT, `docs/src/content/docs/(go)/persistence/${p}.mdx`), 'utf8'))
 	.join('\n');
 
 // Each station's code as a phone shows it: its phone version where it has one.

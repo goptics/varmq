@@ -9,7 +9,7 @@ const go = readdirSync(root)
 	.filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
 	.map((f) => readFileSync(new URL(f, root), 'utf8'))
 	.join('\n');
-const page = (path: string) => readFileSync(new URL(`../content/docs/${path}`, import.meta.url), 'utf8');
+const page = (path: string) => readFileSync(new URL(`../content/docs/(go)/${path}`, import.meta.url), 'utf8');
 const names = (text: string, re: RegExp) => {
 	const found = [...new Set([...text.matchAll(re)].map((m) => m[1]))].sort();
 	assert.ok(found.length > 0, `nothing matched ${re}`);
