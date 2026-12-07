@@ -544,9 +544,9 @@ export function parseStoredJob(payload: string): JobCell {
   return cell
 }
 
-/** Serializes a job the way parseStoredJob reads it back. */
+/** Serializes a job the way parseStoredJob reads it back. undefined data is written as null: "data" is always present. */
 export function serializeJob(id: string, data: unknown, tag?: TaskTag): string {
-  const envelope: StoredJobEnvelope = { id, status: "Created", data, enqueued_at: Date.now() }
+  const envelope: StoredJobEnvelope = { id, status: "Created", data: data === undefined ? null : data, enqueued_at: Date.now() }
   if (tag) {
     envelope.wf = tag.wf
     envelope.task = tag.task

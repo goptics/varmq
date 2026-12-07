@@ -261,6 +261,12 @@ describe("serialization", () => {
     assert.deepStrictEqual(cell.data, { hello: "world" })
   })
 
+  test("serializeJob writes undefined data as null, so the envelope always has data", () => {
+    const payload = serializeJob("j1", undefined)
+    assert.match(payload, /^\{"id":"j1","status":"Created","data":null,"enqueued_at":\d+\}$/)
+    assert.strictEqual(parseStoredJob(payload).data, null)
+  })
+
   test("parseStoredJob restores stored statuses", () => {
     const cell = parseStoredJob(JSON.stringify({ id: "j1", status: "Closed", data: 1 }))
     assert.strictEqual(cell.isClosed, true)
