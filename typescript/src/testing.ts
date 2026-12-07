@@ -34,6 +34,12 @@ export function persistentContract(
   name: string,
   make: () => PersistentContractHarness | Promise<PersistentContractHarness>,
 ): void {
+  // An adapter may count dequeued, unsettled items in len() or not (docs/persistence.md).
+  const pendingLen = async (queue: IPersistentQueue, msg: string) => {
+    const n = await queue.len()
+    assert.ok(n === 0 || n === 1, `${msg}: len ${n}`)
+  }
+
   const run = (body: (h: PersistentContractHarness) => Promise<void>) => async () => {
     const h = await make()
     try {
@@ -88,12 +94,13 @@ export function persistentContract(
 
       await h.refuseAcks(true)
       assert.equal(await queue.acknowledge(item.ackId), false)
-      assert.equal(await queue.len(), 1)
       assert.equal(await queue.dequeue(), null, "pending work is not handed out twice")
+      await pendingLen(queue, "refused ack")
 
       await h.refuseAcks(false)
       assert.equal(await queue.acknowledge(item.ackId), true)
       assert.equal(await queue.len(), 0)
+      assert.equal(await h.redeliver(item.ackId), false, "settled: no longer pending")
     }))
 
     test("a refused reject leaves the item pending, and a retry settles it", run(async (h) => {
@@ -104,11 +111,13 @@ export function persistentContract(
 
       await h.refuseRejects(true)
       assert.equal(await queue.reject(item.ackId, "bad"), false)
-      assert.equal(await queue.len(), 1)
+      assert.equal(await queue.dequeue(), null, "pending work is not handed out twice")
+      await pendingLen(queue, "refused reject")
 
       await h.refuseRejects(false)
       assert.equal(await queue.reject(item.ackId, "bad"), true)
       assert.equal(await queue.len(), 0)
+      assert.equal(await h.redeliver(item.ackId), false, "settled: no longer pending")
     }))
 
     test("redelivery hands the same payload back under a new ack id", run(async (h) => {
@@ -122,7 +131,8 @@ export function persistentContract(
       assert.ok(second)
       assert.equal(second.payload, first.payload)
       assert.equal(await queue.acknowledge(first.ackId), true, "a late ack of the old attempt: success, no effect")
-      assert.equal(await queue.len(), 1)
+      assert.equal(await queue.dequeue(), null, "the second attempt is not handed out again")
+      await pendingLen(queue, "second attempt pending")
       assert.equal(await queue.acknowledge(second.ackId), true)
       assert.equal(await queue.len(), 0)
     }))
@@ -141,7 +151,8 @@ export function persistentContract(
       const cell = parseStoredJob(good.payload) as JobCell<number>
       assert.equal(cell.data, 2)
       assert.equal(await queue.acknowledge(good.ackId), true)
-      assert.equal(await queue.len(), 1) // the malformed item remains for retry
+      assert.equal(await queue.dequeue(), null, "the malformed item is not handed out again")
+      assert.equal(await h.redeliver(bad.ackId), true, "the malformed item remains pending for retry")
     }))
   })
 }
