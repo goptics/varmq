@@ -43,8 +43,10 @@ persistentContract("MockPersistentPriorityQueue", () => {
 // An async harness, as an adapter on real storage builds one: make, redeliver and cleanup await.
 // CancelStore also has acknowledgeResult and acknowledgeCancelled.
 const cleaned: CancelStore[] = []
+let made = 0
 persistentContract("CancelStore (async harness)", async () => {
   await Promise.resolve()
+  made++
   const queue = new CancelStore()
   return {
     queue,
@@ -65,9 +67,10 @@ persistentContract("CancelStore (async harness)", async () => {
 
 describe("persistent notifications", () => {
   test("the async harness ran cleanup after each contract test", () => {
-    assert.ok(cleaned.length >= 1 && cleaned.every((q) => q.closed))
+    assert.equal(made, 6, "one harness per contract test")
+    assert.equal(cleaned.length, made)
+    assert.ok(cleaned.every((q) => q.closed))
   })
-
 
   test("an enqueue notification lands while a pop is in flight and nothing is lost", async () => {
     const queue = new MockDistributedQueue()
