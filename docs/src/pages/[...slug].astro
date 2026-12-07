@@ -11,6 +11,7 @@ import Pagination from '../components/shell/Pagination.astro';
 import { Docs } from '../components/fd/docs';
 import { mdxComponents } from '../components/fd/mdx';
 import { pagePaths, sidebarTree, source } from '../lib/source';
+import { langOf } from '../lib/languages';
 import logoDark from '../assets/logo-dark.svg?url';
 import logoLight from '../assets/logo-light.svg?url';
 
@@ -30,7 +31,7 @@ try {
 } catch {}
 ---
 
-<Base title={page.data.title} description={page.data.description}>
+<Base title={page.data.title} description={page.data.description} lang={langOf(page.path)}>
 	<Docs client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} toc={toc} logo={{ light: logoLight, dark: logoDark }}>
 		<PageTitle url={page.url} title={page.data.title} />
 		<div class="prose doc-body">

@@ -5,7 +5,7 @@
    here is the logo's (assets/logo-light.svg #2e9c7f, logo-dark.svg #44bf9e), deepened or lit. A deep logo green is
    the structure (the header, the sidebar); the bright logo green is the signal (the page you are on, the primary
    action, a link's marker); amber, the colour every scene gives a job, numbers the sections. The scenes and the code
-   are green-black panels in both themes. */
+   are green-black panels in both themes. A docs page swaps the greens for its language's accent (end of file). */
 
 :root {
 	color-scheme: light;
@@ -34,7 +34,7 @@
 	/* A page title: the chrome's green on paper; on the dark paper the bright logo green. */
 	--title: var(--chrome);
 
-	/* The signal: the dark logo's bright green, always under --signal-ink (8:1). A fill or a marker, never text. */
+	/* The signal: the dark logo's bright green, always under --signal-ink (7.36:1). A fill or a marker, never text. */
 	--signal: #44bf9e;
 	--signal-ink: #04221a;
 	/* Amber, a job's colour: section numbers, list markers, the TOC's marker. --hot-text is its text on paper (5:1). */
@@ -178,4 +178,51 @@
 	--chrome-scheme: dark;
 	--chrome-logo-light: none;
 	--chrome-logo-dark: block;
+}
+
+/* ---- Languages ----
+   A docs page's accent is its language's: <html data-lang> (layouts/Base.astro). `/`, 404 and the logo keep the green.
+   Accent tokens only; light tints keep the green's OKLCH lightness and chroma at the language's hue. Ink, dark paper,
+   panels, amber and --tk-* stay. Floors: lib/tokens.test.ts; values and ratios: docs/DESIGN.md, "Languages".
+   Must stay last: equal specificity with the theme blocks above, so order decides. */
+
+/* Go: the official Go cyan, #00add8, hue 224. */
+:root[data-lang='go'] {
+	--paper: #e8f8ff;
+	--bar: #daf0f9;
+	--bar-2: #cee7f1;
+	--rule: #c2dbe5;
+	--chrome: #ddf3fc;
+	--chrome-2: #d2ebf5;
+	--chrome-3: #c8e3ee;
+	--chrome-rule: #c2dbe5;
+	--title: #08556b;
+
+	--signal: #00add8;
+	--signal-ink: #010d13;
+	--accent-text: #006a86;
+	--brand: #0093b8;
+	--brand-hover: #1ea2c8;
+	--brand-ink: #010d13;
+	--brand-on-dark: #00add8;
+	--brand-hover-on-dark: #37bee8;
+	--panel-accent: #5dc9e2;
+	--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23010d13' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* ponytail: restates the dark theme's paper and chrome, which the light block above would win over; a :not(dark)
+   light block would spare this but change the selector pair the next language copies. */
+:root[data-lang='go'][data-theme='dark'] {
+	--paper: #08130f;
+	--bar: #0e1d18;
+	--bar-2: #142821;
+	--rule: #1f3831;
+	--chrome: #0c1814;
+	--chrome-2: #12231d;
+	--chrome-3: #183029;
+	--chrome-rule: #1f3831;
+	--title: #5dc9e2;
+	--accent-text: #5dc9e2;
+	--brand: var(--brand-on-dark);
+	--brand-hover: var(--brand-hover-on-dark);
 }
