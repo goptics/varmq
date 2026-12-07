@@ -504,6 +504,22 @@ function tagMatches(tag: { wf?: string; task?: string; undo?: boolean }, id: str
   return validWorkflowId(tag.wf) && validTaskName(tag.task ?? "") && id === want
 }
 
+const tagKeys = new Set(["id", "wf", "task", "undo"])
+
+/**
+ * Whether the envelope's tag fields read the same in Go varmq and redisq Lua (spec 3):
+ * wf, task string or null; undo boolean or null; no key that Go's encoding/json folds
+ * onto id, wf, task or undo ("ID", "taſk", "tasK" (Kelvin)): cjson reads keys exactly.
+ */
+function tagFieldsExact(view: Record<string, unknown>): boolean {
+  for (const k of Object.keys(view)) {
+    const f = k.replace(/\u017f/g, "s").replace(/\u212a/g, "k").toLowerCase()
+    if (f !== k && tagKeys.has(f)) return false
+  }
+  const str = (v: unknown) => v == null || typeof v === "string"
+  return str(view.wf) && str(view.task) && (view.undo == null || typeof view.undo === "boolean")
+}
+
 // No JSON form is an error; a function or undefined leaves no result. Size is the store's to judge.
 function taskResultJSON(result: unknown): string | undefined {
   let json: string | undefined
@@ -536,7 +552,7 @@ export function parseStoredJob(payload: string): JobCell {
   }
 
   const id = typeof view.id === "string" ? view.id : ""
-  if (!tagMatches(view, id)) throw new Error("bad workflow tag")
+  if (!tagFieldsExact(view) || !tagMatches(view, id)) throw new Error("bad workflow tag")
 
   const cell = new JobCell(view.data, id)
   if (view.wf) cell.setTask({ wf: view.wf, task: view.task!, ...(view.undo ? { undo: true } : {}) })

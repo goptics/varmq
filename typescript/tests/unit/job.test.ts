@@ -277,4 +277,60 @@ describe("serialization", () => {
     assert.throws(() => parseStoredJob(JSON.stringify({ id: "j" })))
     assert.throws(() => parseStoredJob(JSON.stringify({ id: "j", status: "Bogus", data: 1 })))
   })
+
+  // Spec 3 and redisq's Lua wftag: workflow fields a submit could write, read alike by Go and cjson.
+  test("parseStoredJob accepts only workflow tags Go and redisq read alike", () => {
+    const env = (fields: string) => `{"status":"Queued","data":1,${fields}}`
+    const wf128 = "w".repeat(128)
+    const task64 = "t".repeat(64)
+    const ok: Record<string, string> = {
+      task: `"id":"wf:w:a","wf":"w","task":"a"`,
+      undo: `"id":"wf:w:a:undo","wf":"w","task":"a","undo":true`,
+      "undo false": `"id":"wf:w:a","wf":"w","task":"a","undo":false`,
+      "null undo": `"id":"wf:w:k","wf":"w","task":"k","undo":null`,
+      "max lengths": `"id":"wf:${wf128}:${task64}","wf":"${wf128}","task":"${task64}"`,
+      "charset": `"id":"wf:A-z_0.9:T-1","wf":"A-z_0.9","task":"T-1"`,
+      plain: `"id":"j"`,
+      "plain null fields": `"id":"j","wf":null,"task":null,"undo":null`,
+      "dotted I: Go does not fold": `"id":"wf:w:a","wf":"w","task":"a","İd":"x","ıd":"y"`,
+    }
+    for (const [name, fields] of Object.entries(ok)) {
+      assert.doesNotThrow(() => parseStoredJob(env(fields)), name)
+    }
+    const undo = parseStoredJob(env(ok.undo!)).taskTag()
+    assert.deepStrictEqual([undo?.wf, undo?.task, undo?.undo], ["w", "a", true])
+    assert.strictEqual(parseStoredJob(env(ok["null undo"]!)).taskTag()?.undo, undefined)
+
+    const bad: Record<string, string> = {
+      "Undo key": `"id":"wf:w:a:undo","wf":"w","task":"a","Undo":true`,
+      "UNDO key": `"id":"wf:w:a","wf":"w","task":"a","UNDO":false`,
+      "WF key": `"id":"wf:w:h","wf":"w","task":"h","WF":""`,
+      "ID key": `"id":"wf:w:j","wf":"w","task":"j","ID":"x"`,
+      "Kelvin k": `"id":"wf:w:i","wf":"w","task":"i","tas\\u212a":""`,
+      "long s": `"id":"wf:w:i","wf":"w","task":"i","ta\\u017fk":""`,
+      "Undo key on a task id": `"id":"wf:w:a","wf":"w","task":"a","Undo":true`,
+      "Kelvin k on an undo id": `"id":"wf:w:a:undo","wf":"w","task":"a","undo":true,"tas\\u212a":"a"`,
+      "undo string": `"id":"wf:w:c","wf":"w","task":"c","undo":"yes"`,
+      "undo string on an undo id": `"id":"wf:w:c:undo","wf":"w","task":"c","undo":"yes"`,
+      "undo number": `"id":"wf:w:c:undo","wf":"w","task":"c","undo":1`,
+      "undo zero": `"id":"wf:w:c","wf":"w","task":"c","undo":0`,
+      "undo empty string": `"id":"wf:w:c","wf":"w","task":"c","undo":""`,
+      "wf array": `"id":"wf:a:b","wf":["a"],"task":"b"`,
+      "task number": `"id":"wf:a:1","wf":"a","task":1`,
+      "no task": `"id":"wf:w:b","wf":"w"`,
+      "null wf": `"id":"wf:w:g","wf":null,"task":"g"`,
+      "undo without wf": `"id":"j","undo":true`,
+      "wf charset": `"id":"wf:bad id!:a","wf":"bad id!","task":"a"`,
+      "task charset": `"id":"wf:w:a/b","wf":"w","task":"a/b"`,
+      "wf too long": `"id":"wf:${wf128}w:a","wf":"${wf128}w","task":"a"`,
+      "task too long": `"id":"wf:w:${task64}t","wf":"w","task":"${task64}t"`,
+      "reserved wf": `"id":"wf:index:f","wf":"index","task":"f"`,
+      "id names another workflow": `"id":"wf:x:d","wf":"w","task":"d"`,
+      "undo id without undo": `"id":"wf:w:e:undo","wf":"w","task":"e"`,
+      "undo without undo id": `"id":"wf:w:e","wf":"w","task":"e","undo":true`,
+    }
+    for (const [name, fields] of Object.entries(bad)) {
+      assert.throws(() => parseStoredJob(env(fields)), /bad workflow tag/, name)
+    }
+  })
 })
