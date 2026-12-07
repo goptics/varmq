@@ -3,12 +3,11 @@ import type { TOCItemType } from 'fumadocs-core/toc';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import { DocsPage } from 'fumadocs-ui/layouts/docs/page';
 import { Provider, type ProviderProps } from './provider';
-import { baseOptions, type Logo } from './layout';
+import { baseOptions } from './layout';
 
 export interface DocsProps extends ProviderProps {
 	tree: SerializedPageTree;
 	toc: TOCItemType[];
-	logo: Logo;
 }
 
 /**
@@ -16,11 +15,11 @@ export interface DocsProps extends ProviderProps {
  * (pages/[...slug].astro), with its title, previous and next links and footer, so it reaches the island as static HTML
  * (a slot) that React never re-renders.
  */
-export function Docs({ tree, toc, logo, children, ...props }: DocsProps) {
+export function Docs({ tree, toc, children, ...props }: DocsProps) {
 	const data = useFumadocsLoader({ tree });
 	return (
 		<Provider {...props}>
-			<DocsLayout {...baseOptions(logo)} tree={data.tree} tabs={false}>
+			<DocsLayout {...baseOptions()} tree={data.tree} tabs={false}>
 				<DocsPage toc={toc} footer={{ enabled: false }} breadcrumb={{ enabled: false }}>
 					{children}
 				</DocsPage>

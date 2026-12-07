@@ -12,8 +12,6 @@ import { Docs } from '../components/fd/docs';
 import { mdxComponents } from '../components/fd/mdx';
 import { pagePaths, sidebarTree, source } from '../lib/source';
 import { langOf } from '../lib/languages';
-import logoDark from '../assets/logo-dark.svg?url';
-import logoLight from '../assets/logo-light.svg?url';
 
 export const getStaticPaths = pagePaths satisfies GetStaticPaths;
 
@@ -32,7 +30,7 @@ try {
 ---
 
 <Base title={page.data.title} description={page.data.description} lang={langOf(page.path)}>
-	<Docs client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} toc={toc} logo={{ light: logoLight, dark: logoDark }}>
+	<Docs client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} toc={toc}>
 		<PageTitle url={page.url} title={page.data.title} />
 		<div class="prose doc-body">
 			<Content components={{ ...mdxComponents, pre: CodeFrame }} />

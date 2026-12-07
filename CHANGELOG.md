@@ -4,7 +4,7 @@
 
 ### 📚 Documentation
 
-- Docs site: Go pages in a `(go)` language root, URLs unchanged. Go docs pages take Go cyan (`#00add8`) as accent; logo, `/` and 404 stay green.
+- Docs site: Go pages in a `(go)` language root, URLs unchanged. Go docs pages take Go cyan (`#00add8`) as accent, the logo too; `/` and 404 stay green. Search results name the language ("Docs > Go > ...").
 
 ## [v1.11.0] (2026-12-02)
 

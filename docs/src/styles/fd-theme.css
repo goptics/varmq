@@ -148,35 +148,25 @@ input[aria-controls='fd-search-list']:focus-visible {
 	scrollbar-color: var(--rule) transparent;
 }
 
-/* The logo keeps its colours, one file per theme. */
+/* The logo (fd/layout.tsx): --brand parts follow theme and language, ink follows theme (--logo-ink, tokens.css). */
 .shell-logo {
 	display: block;
 	height: 28px;
 	width: auto;
+	/* The viewBox's ratio, which an inline svg does not take from width: auto. */
+	aspect-ratio: 1033.6 / 250;
+}
+
+.shell-logo__brand {
+	fill: var(--brand);
+}
+
+.shell-logo__ink {
+	fill: var(--logo-ink);
 }
 
 :is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo {
 	filter: var(--chrome-logo);
-}
-
-.shell-logo--light,
-#nd-nav .shell-logo--dark,
-:root[data-theme='dark'] #nd-nav .shell-logo--light {
-	display: none;
-}
-
-#nd-nav .shell-logo--light,
-:root[data-theme='dark'] #nd-nav .shell-logo--dark {
-	display: block;
-}
-
-/* On the chrome, the theme picks the file (tokens.css, --chrome-logo-light and --chrome-logo-dark). */
-:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo--light {
-	display: var(--chrome-logo-light, none);
-}
-
-:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) .shell-logo--dark {
-	display: var(--chrome-logo-dark, block);
 }
 
 /* ---- Header (home, 404, and the docs' phone bar) ---- */

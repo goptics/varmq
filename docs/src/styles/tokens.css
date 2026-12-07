@@ -31,6 +31,8 @@
 	--chrome-rule: color-mix(in srgb, #ffffff 18%, var(--chrome));
 	/* The logo on the chrome: white lettering on a dark sign. */
 	--chrome-logo: brightness(0) invert(1);
+	/* The logo's lettering (assets/logo-light.svg, logo-dark.svg). Its green is --brand. */
+	--logo-ink: #15181d;
 	/* A page title: the chrome's green on paper; on the dark paper the bright logo green. */
 	--title: var(--chrome);
 
@@ -53,6 +55,8 @@
 	/* The dark logo's green: the brand in dark, and on a dark panel in both themes (ui.css). */
 	--brand-on-dark: #44bf9e;
 	--brand-hover-on-dark: #5dd0b0;
+	/* The light theme's brand, kept in dark for marks on a light fill (the selected store tab). */
+	--brand-on-light: #2e9c7f;
 	--amber: #f0b24a;
 	--cobalt: #8fb0ff;
 	--danger: #ff8d7a;
@@ -96,6 +100,7 @@
 	--title: #5fd4b2;
 	--hot-text: #ffb84d;
 	--accent-text: #5fd4b2;
+	--logo-ink: #eef1f5;
 	--brand: var(--brand-on-dark);
 	--brand-hover: var(--brand-hover-on-dark);
 	--panel: #0b1a16;
@@ -162,8 +167,6 @@
 	--chrome-rule: #c4ddd2;
 	--chrome-scheme: light;
 	--chrome-logo: none;
-	--chrome-logo-light: block;
-	--chrome-logo-dark: none;
 	--title: #0f5a48;
 }
 
@@ -176,8 +179,6 @@
 	--chrome-ink-2: #b5cdc4;
 	--chrome-rule: #1f3831;
 	--chrome-scheme: dark;
-	--chrome-logo-light: none;
-	--chrome-logo-dark: block;
 }
 
 /* ---- Languages ----
@@ -206,6 +207,7 @@
 	--brand-ink: #010d13;
 	--brand-on-dark: #00add8;
 	--brand-hover-on-dark: #37bee8;
+	--brand-on-light: #0093b8;
 	--panel-accent: #5dc9e2;
 	--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23010d13' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }

@@ -102,7 +102,7 @@ event loop and batch dispatch.
   ```
 
 - If dispatch behaviour changes, update the README "How It Works" text, the
-  batch tables in `docs/src/content/docs/concepts/how-it-works.mdx`, and run
+  batch tables in `docs/src/content/docs/(go)/concepts/how-it-works.mdx`, and run
   `make diagrams`.
 
 ## Add a storage adapter
