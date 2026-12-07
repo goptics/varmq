@@ -63,10 +63,34 @@ describe("package metadata", () => {
     assert.equal(pkg.type, "module")
     assert.deepEqual(pkg.dependencies ?? {}, {})
     assert.deepEqual(pkg.peerDependencies ?? {}, {})
-    assert.deepEqual(pkg.exports, { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } })
+    assert.deepEqual(pkg.exports, {
+      ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      "./testing": { types: "./dist/testing.d.ts", default: "./dist/testing.js" },
+    })
     assert.equal(pkg.types, "./dist/index.d.ts")
     assert.ok(pkg.engines?.node && pkg.engines?.bun)
     for (const f of [pkg.main, pkg.module, pkg.types]) assert.ok(existsSync(path.join(root, f)), `${f} missing; run npm run build`)
+  })
+
+  test("the root export never loads node:test; ./testing does", () => {
+    // Follows relative static and dynamic imports through dist.
+    const reaches = (entry: string, needle: string): boolean => {
+      const seen = new Set<string>()
+      const walk = (file: string): boolean => {
+        if (seen.has(file)) return false
+        seen.add(file)
+        const src = readFileSync(file, "utf8")
+        if (src.includes(`"${needle}"`)) return true
+        for (const m of src.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)) {
+          if (walk(path.resolve(path.dirname(file), m[1]!))) return true
+        }
+        return false
+      }
+      return walk(path.join(root, entry))
+    }
+    assert.equal(reaches("dist/index.js", "node:test"), false)
+    assert.equal(reaches("dist/testing.js", "node:test"), true, "positive control")
+    assert.ok(reaches("dist/index.js", "node:os"), "the walk follows imports (instance.js uses node:os)")
   })
 
   test("every package script that names a file names one that exists", () => {
@@ -113,6 +137,16 @@ describe("packed install imports on Node and Bun", () => {
     })
   }
 
+  test("node: the testing subpath loads from the packed install", slow, () => {
+    writeFileSync(
+      path.join(project, "testing.mjs"),
+      `import * as t from "@goptics/varmq/testing"; console.log(JSON.stringify(Object.keys(t)))`,
+    )
+    const r = run("node", ["testing.mjs"], project)
+    assert.equal(r.status, 0, r.out)
+    assert.deepEqual(JSON.parse(r.out.trim()), ["persistentContract"])
+  })
+
   test("the public root exports hide the workflow, inspection and scheduler internals", () => {
     writeFileSync(
       path.join(project, "keys.mjs"),
@@ -122,7 +156,7 @@ describe("packed install imports on Node and Bun", () => {
     for (const gone of ["planHash", "refusedPromotion", "queueRegistry", "clearMemWorkflowStores"]) {
       assert.ok(!keys.includes(gone), `${gone} is still exported`)
     }
-    for (const kept of ["Worker", "ErrWorker", "ResultWorker", "Workflow", "MemoryWorkflowStore", "TaskContext", "RestHandler", "nodeListener", "HubClient", "workerRegistry", "registerQueue", "reportInstances", "ProducerQueue", "openJob", "WorkflowMachine", "validTaskName", "validWorkflowId", "jsonByteLength"]) {
+    for (const kept of ["Worker", "ErrWorker", "ResultWorker", "Workflow", "MemoryWorkflowStore", "TaskContext", "RestHandler", "nodeListener", "HubClient", "workerRegistry", "registerQueue", "reportInstances", "encodeInstanceRecord", "decodeInstanceRecord", "ProducerQueue", "openJob", "WorkflowMachine", "validTaskName", "validWorkflowId", "jsonByteLength"]) {
       assert.ok(keys.includes(kept), `${kept} is no longer exported`)
     }
   })
@@ -159,6 +193,9 @@ describe("packed types", () => {
     const r = compile(
       "good",
       `import { Worker, ResultWorker, Workflow, MemoryWorkflowStore, TaskContext, Topic, RestHandler, ProducerQueue, MemoryQueue, type IPersistentQueue, type Source } from "@goptics/varmq"
+import { persistentContract, type PersistentContractHarness } from "@goptics/varmq/testing"
+const harness: PersistentContractHarness | undefined = undefined
+void [persistentContract, harness]
 const w = new ResultWorker<number, number>((job) => job.data * 2)
 const q = w.bindQueue()
 const j = q.add(1)
