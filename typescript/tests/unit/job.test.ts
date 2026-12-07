@@ -337,7 +337,7 @@ describe("serialization", () => {
     for (const [name, fields] of Object.entries(bad)) {
       assert.throws(() => parseStoredJob(env(fields)), /bad workflow tag/, name)
     }
-    assert.strictEqual(parseStoredJob(env(ok["plain, ID key"]!)).id, "j", "the exact id, as Lua envid reads it")
+    assert.strictEqual(parseStoredJob(env(ok["plain, ID key"]!)).id, "x", "folded id, last key wins, as Go reads it")
   })
 
   // Go's encoding/json: folded keys set the field, last wins, null is a no-op, a wrong type fails.
@@ -363,5 +363,25 @@ describe("serialization", () => {
       assert.throws(() => parse(o), /stored job: bad/, o)
     }
     assert.throws(() => parse(`"id":"j","status":null`), /not a job view/)
+
+    // BUG 1: tag fields take their final value, so a later empty/false key makes these plain.
+    for (const o of [
+      `"id":"j","status":"Queued","data":1,"wf":"w","Wf":""`,
+      `"id":"j","status":"Queued","data":1,"Wf":"w","wf":""`,
+      `"id":"j","status":"Queued","data":1,"undo":true,"Undo":false`,
+      `"id":"j","status":"Queued","data":1,"task":"a","Task":""`,
+    ]) {
+      const job = parse(o)
+      assert.strictEqual(job.id, "j", o)
+      assert.strictEqual(job.taskTag(), undefined, o)
+      assert.strictEqual(job.status, "Queued", o)
+    }
+    // BUG 2: the plain id folds as Go reads it, last key wins.
+    assert.strictEqual(parse(`"id":"j","ID":"x","status":"Queued"`).id, "x")
+    assert.strictEqual(parse(`"ID":"x","status":"Queued"`).id, "x")
+    // Tagged items keep the exact-key rule.
+    const tagged = parse(`"id":"wf:w:a","status":"Queued","data":1,"wf":"w","task":"a"`).taskTag()
+    assert.deepStrictEqual([tagged?.wf, tagged?.task], ["w", "a"])
+    assert.throws(() => parse(`"id":"wf:w:a","status":"Queued","data":1,"Wf":"w","task":"a"`), /bad workflow tag/)
   })
 })

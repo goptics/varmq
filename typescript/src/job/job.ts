@@ -525,14 +525,27 @@ const foldKey = (k: string): string => k.replace(/\u017f/g, "s").replace(/\u212a
  * ("Status", "ta\u017fk") sets it, the last one wins, null leaves it unset (data: sets null),
  * a wrong type fails the decode. Throws where Go fails. Tag fields must also read the same in
  * redisq's Lua, which reads keys exactly: a folded id/wf/task/undo key next to a set tag
- * (wf, task, undo not null, "", false) is refused. A plain job keeps the exact id (Lua envid).
- * Known gap: a repeated exact key keeps its first position in JSON.parse, so
- * {"status":"A","Status":"B","status":"C"} reads B here, C in Go.
+ * (wf, task, undo not null, "", false) is refused. A plain job's id reads as Go does (folded,
+ * last wins); Lua envid reads the exact key, so a plain item with a folded id key gets a
+ * different id in the scripts (dedup/cancel by id). Writers never emit one (spec 3).
+ * Known gap: JSON.parse drops repeated identical keys, so {"status":"A","Status":"B",
+ * "status":"C"} reads B here, C in Go; spec 3 lets readers differ there, since writers MUST
+ * NOT emit repeated or folded keys.
  */
-function goEnvelope(view: Record<string, unknown>): { status: unknown; data: unknown } {
+function goEnvelope(view: Record<string, unknown>): {
+  status: unknown
+  data: unknown
+  id: string | undefined
+  wf: string | undefined
+  task: string | undefined
+  undo: boolean | undefined
+} {
   let status: unknown
   let data: unknown
-  let tagged = false
+  let id: string | undefined
+  let wf: string | undefined
+  let task: string | undefined
+  let undo: boolean | undefined
   let folded = false
   for (const [k, v] of Object.entries(view)) {
     const f = foldKey(k)
@@ -540,14 +553,22 @@ function goEnvelope(view: Record<string, unknown>): { status: unknown; data: unk
     if (!typed) continue
     const tag = f === "wf" || f === "task" || f === "undo"
     if (v !== null && !typed(v)) throw new Error(tag ? "bad workflow tag" : `stored job: bad ${f}`)
-    if (f === "status" && v !== null) status = v
+    if ((tag || f === "id") && f !== k) folded = true
+    if (v === null) {
+      // null is a no-op for a primitive field in Go; data's interface field becomes null.
+      if (f === "data") data = null
+      continue
+    }
+    if (f === "status") status = v
     else if (f === "data") data = v
-    if (!tag && f !== "id") continue
-    if (f !== k) folded = true
-    if (tag && v != null && v !== "" && v !== false) tagged = true
+    else if (f === "id") id = v as string
+    else if (f === "wf") wf = v as string
+    else if (f === "task") task = v as string
+    else if (f === "undo") undo = v as boolean
   }
-  if (tagged && folded) throw new Error("bad workflow tag")
-  return { status, data }
+  // Tagged is the field's final value, not any key's: {"wf":"w","Wf":""} is plain.
+  if (Boolean(wf || task || undo) && folded) throw new Error("bad workflow tag")
+  return { status, data, id, wf, task, undo }
 }
 
 // No JSON form is an error; a function or undefined leaves no result. Size is the store's to judge.
@@ -575,17 +596,16 @@ export function parseStoredJob(payload: string): JobCell {
   if (view === null || typeof view !== "object" || Array.isArray(view)) {
     throw new Error("stored job is not a job view")
   }
-  const { status, data } = goEnvelope(view)
+  const { status, data, id = "", wf, task, undo } = goEnvelope(view)
   if (typeof status !== "string") throw new Error("stored job is not a job view")
   if (!validStatuses.includes(status as JobStatus)) {
     throw new Error(`invalid status: ${status}`)
   }
 
-  const id = typeof view.id === "string" ? view.id : ""
-  if (!tagMatches(view, id)) throw new Error("bad workflow tag")
+  if (!tagMatches({ wf, task, undo }, id)) throw new Error("bad workflow tag")
 
   const cell = new JobCell(data, id)
-  if (view.wf) cell.setTask({ wf: view.wf, task: view.task!, ...(view.undo ? { undo: true } : {}) })
+  if (wf) cell.setTask({ wf, task: task!, ...(undo ? { undo: true } : {}) })
   cell.restoreStatus(status as JobStatus)
   return cell
 }
