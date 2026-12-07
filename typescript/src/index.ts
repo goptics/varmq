@@ -70,7 +70,7 @@ export type {
   ErrGroupJobHandle,
   ResultGroupJobHandle,
 } from "./job/handles.ts"
-export { JobCell, parseStoredJob, serializeJob, remoteResultLimit } from "./job/job.ts"
+export { JobCell, parseStoredJob, serializeJob, remoteResultLimit, jsonByteLength } from "./job/job.ts"
 
 // Storage and adapters
 export { Log, Cursor, MemoryQueue, MemoryPriorityQueue } from "./storage/index.ts"

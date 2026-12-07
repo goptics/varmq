@@ -6,6 +6,15 @@ export interface Effect {
   end?: WorkflowState
 }
 
+/** What a durable store keeps of a machine besides its tasks (WorkflowMachine.hydrate). */
+export interface MachineState {
+  state: WorkflowState
+  failFast: boolean
+  undoOnCancel: boolean
+  failed: boolean
+  cancelled: boolean
+}
+
 export interface MachineTask {
   plan: TaskPlan
   state: JobState
@@ -40,8 +49,8 @@ export class WorkflowMachine {
 
   private readonly next = new Map<string, string[]>()
   // An unabsorbed failure happened before any cancel.
-  private failed = false
-  private cancelled = false
+  #failed = false
+  #cancelled = false
 
   // Pushes of submit: roots start pending, others wait on every dependency.
   readonly roots: Effect[] = []
@@ -76,6 +85,31 @@ export class WorkflowMachine {
     }
   }
 
+  /**
+   * Rebuilds a machine from stored state, for a durable store: `tasks` in Add
+   * order, each with its `plan` (deps, always, undo). The task objects are used
+   * as given and change in place. `roots` is empty: the roots were pushed at submit.
+   */
+  static hydrate(s: MachineState, tasks: MachineTask[]): WorkflowMachine {
+    const m = new WorkflowMachine({ id: "", hash: "", failFast: s.failFast, undoOnCancel: s.undoOnCancel, tasks: tasks.map((t) => t.plan) })
+    for (const t of tasks) m.tasks.set(t.plan.name, t)
+    m.roots.length = 0
+    m.state = s.state
+    m.#failed = s.failed
+    m.#cancelled = s.cancelled
+    return m
+  }
+
+  /** An unabsorbed failure happened before any cancel. Stored by durable stores. */
+  get failed(): boolean {
+    return this.#failed
+  }
+
+  /** cancel ran. Stored by durable stores. */
+  get cancelled(): boolean {
+    return this.#cancelled
+  }
+
   private task(name: string): MachineTask {
     return this.tasks.get(name)!
   }
@@ -103,9 +137,9 @@ export class WorkflowMachine {
 
     t.state = e.outcome === "cancelled" ? "cancelled" : "failed"
     // After cancel, ends (pre-run cancels included) are not failures.
-    if (!this.cancelled && !this.absorbed(e.task)) {
-      if (this.failFast && !this.failed) this.failFastFrom(e.task, push)
-      this.failed = true
+    if (!this.#cancelled && !this.absorbed(e.task)) {
+      if (this.failFast && !this.#failed) this.failFastFrom(e.task, push)
+      this.#failed = true
     }
     this.drop(e.task, push)
     return this.settle(push)
@@ -113,8 +147,8 @@ export class WorkflowMachine {
 
   // Pending tasks stay: the pre-run check finishes them as cancelled. `undo` is the effective value.
   cancel(undo: boolean): Effect[] {
-    if (this.state !== "running" || this.cancelled) return []
-    this.cancelled = true
+    if (this.state !== "running" || this.#cancelled) return []
+    this.#cancelled = true
     this.undoOnCancel = undo
     for (const name of this.order) {
       const t = this.task(name)
@@ -131,8 +165,8 @@ export class WorkflowMachine {
     const t = this.tasks.get(task)
     if (!t) return false
     if (undo) return this.state === "compensating" && t.undoState === "pending"
-    const stopped = this.failFast && this.failed && !t.plan.always
-    return this.state === "running" && !this.cancelled && !stopped && t.state === "pending"
+    const stopped = this.failFast && this.#failed && !t.plan.always
+    return this.state === "running" && !this.#cancelled && !stopped && t.state === "pending"
   }
 
   private finishUndo(t: MachineTask, e: TaskEnd): Effect[] {
@@ -243,15 +277,15 @@ export class WorkflowMachine {
       if (s === "waiting" || s === "pending" || s === "processing") return fx
     }
     // A failure before cancel keeps its compensation; cancel alone compensates only when asked.
-    if (this.failed || (this.cancelled && this.undoOnCancel)) {
+    if (this.#failed || (this.#cancelled && this.undoOnCancel)) {
       const undos = this.compensate()
       if (undos.length > 0) {
         this.state = "compensating"
         return [...fx, ...undos]
       }
     }
-    if (this.failed) return this.end(fx, "failed")
-    if (this.cancelled) return this.end(fx, "cancelled")
+    if (this.#failed) return this.end(fx, "failed")
+    if (this.#cancelled) return this.end(fx, "cancelled")
     return this.end(fx, "completed")
   }
 

@@ -1,6 +1,6 @@
 import { describe, test } from "node:test"
 import { strict as assert } from "node:assert"
-import { type Effect, WorkflowMachine } from "../../src/workflow/machine.ts"
+import { type Effect, type MachineState, type MachineTask, WorkflowMachine } from "../../src/workflow/machine.ts"
 import type { JobState, Outcome, TaskEnd, TaskPlan, WorkflowPlan, WorkflowState } from "../../src/workflow/types.ts"
 
 const ok: Outcome = "completed"
@@ -501,5 +501,58 @@ describe("workflow state machine", () => {
       assert.deepEqual(mustFinish(m, end("t0", bad)), ["end:failed"], `failFast=${failFast}`)
       assert.equal(m.tasks.get(`t${n - 1}`)!.state, "cancelled")
     }
+  })
+})
+
+// What a durable store keeps: the flags and a copy of each task (plan shared).
+function stored(m: WorkflowMachine): [MachineState, MachineTask[]] {
+  const s: MachineState = { state: m.state, failFast: m.failFast, undoOnCancel: m.undoOnCancel, failed: m.failed, cancelled: m.cancelled }
+  return [s, m.order.map((n) => ({ ...m.tasks.get(n)! }))]
+}
+
+describe("workflow state machine: hydrate from stored state", () => {
+  for (const tc of cases) {
+    test(`reloaded before every step: ${tc.name}`, () => {
+      let m = new WorkflowMachine(tc.plan)
+      tc.steps.forEach((st, i) => {
+        m = WorkflowMachine.hydrate(...stored(m))
+        assert.deepEqual(m.roots, [], "roots were pushed at submit")
+        const got = st.kind === "cancel" ? m.cancel(st.undo) : m.finish(end(st.task, st.out, st.undo))
+        assert.deepEqual(fxStrings(got), st.effects, `step ${i} ${JSON.stringify(st)}`)
+      })
+      m = WorkflowMachine.hydrate(...stored(m))
+      assert.equal(m.state, tc.final)
+      for (const [name, want] of Object.entries(tc.states ?? {})) assert.equal(m.tasks.get(name)!.state, want, `task ${name}`)
+      for (const [name, want] of Object.entries(tc.undos ?? {})) assert.equal(m.tasks.get(name)!.undoState, want, `undo ${name}`)
+    })
+  }
+
+  test("failed and cancelled read back and drive the reloaded machine", () => {
+    const m = new WorkflowMachine(mplan(true, { name: "A" }, { name: "B" }, { name: "C", deps: ["A"] }))
+    assert.equal(m.failed, false)
+    assert.equal(m.cancelled, false)
+    mustFinish(m, end("A", bad))
+    assert.equal(m.failed, true, "unabsorbed failure")
+    const r = WorkflowMachine.hydrate(...stored(m))
+    assert.equal(r.failed, true)
+    assert.equal(r.runnable("B", false), false, "failFast stop survives the reload")
+    assert.deepEqual(r.cancel(true), [], "B still queued")
+    assert.equal(r.cancelled, true)
+    const r2 = WorkflowMachine.hydrate(...stored(r))
+    assert.equal(r2.cancelled, true)
+    assert.equal(r2.undoOnCancel, true)
+    assert.deepEqual(r2.cancel(false), [], "a second cancel changes nothing")
+    assert.deepEqual(mustFinish(r2, end("B", gone)), ["end:failed"], "a failure before the cancel decides the end")
+  })
+
+  test("hydrate uses the given task objects", () => {
+    const [s, ts] = stored(new WorkflowMachine(mplan(false, { name: "A" }, { name: "B", deps: ["A"] })))
+    const m = WorkflowMachine.hydrate(s, ts)
+    m.at = 7
+    assert.deepEqual(mustFinish(m, end("A", ok, false, { result: "1" })), ["B"])
+    assert.equal(ts[0]!.state, "completed")
+    assert.equal(ts[0]!.finished, 7)
+    assert.equal(ts[1]!.state, "pending")
+    assert.equal(ts[1]!.open, 0)
   })
 })

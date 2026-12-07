@@ -119,10 +119,10 @@ describe("packed install imports on Node and Bun", () => {
       `import * as v from "@goptics/varmq"; console.log(JSON.stringify(Object.keys(v)))`,
     )
     const keys = JSON.parse(run("node", ["keys.mjs"], project).out.trim()) as string[]
-    for (const gone of ["WorkflowMachine", "planHash", "validTaskName", "validWorkflowId", "refusedPromotion", "queueRegistry", "clearMemWorkflowStores"]) {
+    for (const gone of ["planHash", "refusedPromotion", "queueRegistry", "clearMemWorkflowStores"]) {
       assert.ok(!keys.includes(gone), `${gone} is still exported`)
     }
-    for (const kept of ["Worker", "ErrWorker", "ResultWorker", "Workflow", "MemoryWorkflowStore", "TaskContext", "RestHandler", "nodeListener", "HubClient", "workerRegistry", "registerQueue", "reportInstances", "ProducerQueue", "openJob"]) {
+    for (const kept of ["Worker", "ErrWorker", "ResultWorker", "Workflow", "MemoryWorkflowStore", "TaskContext", "RestHandler", "nodeListener", "HubClient", "workerRegistry", "registerQueue", "reportInstances", "ProducerQueue", "openJob", "WorkflowMachine", "validTaskName", "validWorkflowId", "jsonByteLength"]) {
       assert.ok(keys.includes(kept), `${kept} is no longer exported`)
     }
   })
@@ -178,8 +178,7 @@ void [s, src.exactLen()]
   test("internals are not in the packed d.ts", slow, () => {
     const r = compile(
       "bad",
-      `import { WorkflowMachine, planHash, validTaskName, validWorkflowId, refusedPromotion, queueRegistry, clearMemWorkflowStores } from "@goptics/varmq"
-import type { Effect, MachineTask } from "@goptics/varmq"
+      `import { planHash, refusedPromotion, queueRegistry, clearMemWorkflowStores } from "@goptics/varmq"
 import { Workflow, MemoryWorkflowStore, Worker } from "@goptics/varmq"
 const store = new MemoryWorkflowStore()
 const wf = new Workflow(store, { opened: true })
@@ -194,13 +193,12 @@ q.inspector!.keep
 q.inspector!.done
 q.inspector!.failedRun
 q.inspector!.markListed()
-void [WorkflowMachine, planHash, validTaskName, validWorkflowId, refusedPromotion, queueRegistry, clearMemWorkflowStores]
-void ([] as Array<Effect | MachineTask>)
+void [planHash, refusedPromotion, queueRegistry, clearMemWorkflowStores]
 `,
       true,
     )
     assert.notEqual(r.status, 0, "internals still type-check")
-    for (const name of ["WorkflowMachine", "planHash", "validTaskName", "validWorkflowId", "refusedPromotion", "queueRegistry", "clearMemWorkflowStores", "Effect", "MachineTask"]) {
+    for (const name of ["planHash", "refusedPromotion", "queueRegistry", "clearMemWorkflowStores"]) {
       assert.match(r.out, new RegExp(`has no exported member '${name}'`), name)
     }
     for (const name of ["plan", "dropMemQueues", "seedJobNanos", "added", "taken", "keep", "done", "failedRun", "markListed"]) {
