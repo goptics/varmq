@@ -322,7 +322,7 @@ describe("durable job-handle close settlement", () => {
     assert.strictEqual(await cell.close(), true)
     assert.deepEqual([...storage.rejected.values()], ["bad data"], "rejected with its reason")
     assert.strictEqual(storage.pending.size, 0)
-    assert.equal(await storage.acknowledge(item.ackId), false, "never acknowledged")
+    assert.ok(storage.rejected.has(item.ackId), "rejected, never acknowledged")
   })
 })
 

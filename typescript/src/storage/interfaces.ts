@@ -78,11 +78,16 @@ export interface IPersistentQueue
   enqueue(payload: string, id: string): Promise<boolean>
   /** Moves the next item to pending and returns it with its ack id, or null when empty. */
   dequeue(): Promise<PendingItem | null>
-  /** Settles a pending item as completed; false when the ack id is unknown. */
+  /**
+   * Settles a pending item as completed. Resolves true when settled, and when
+   * the ack id is unknown or already settled (a late ack after a requeue): no
+   * effect then. false only when the storage refused or could not record it.
+   */
   acknowledge(ackId: string): Promise<boolean>
   /**
-   * Settles a pending item as failed for good, recording reason; false when
-   * the storage could not record it. Never requeues the item.
+   * Settles a pending item as failed for good, recording reason. Never
+   * requeues the item. true/false as acknowledge: an unknown or settled ack id
+   * is true, false only for a refusal.
    */
   reject(ackId: string, reason: string): Promise<boolean>
   /** Approximate number of stored items; used for hints and waits. */

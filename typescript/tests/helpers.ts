@@ -95,12 +95,13 @@ export class MockPersistentQueue implements IPersistentQueue {
 
   acknowledge(ackId: string): Promise<boolean> {
     if (this.failAcks) return Promise.resolve(false)
-    return Promise.resolve(this.pending.delete(ackId))
+    this.pending.delete(ackId) // unknown or settled: success, no effect
+    return Promise.resolve(true)
   }
 
   reject(ackId: string, reason: string): Promise<boolean> {
     if (this.failRejects) return Promise.resolve(false)
-    if (!this.pending.has(ackId)) return Promise.resolve(false)
+    if (!this.pending.has(ackId)) return Promise.resolve(true) // unknown or settled
     this.pending.delete(ackId)
     this.rejected.set(ackId, reason)
     return Promise.resolve(true)
@@ -177,7 +178,7 @@ export class ResultPersistentQueue extends MockPersistentQueue {
 
   acknowledgeResult(ackId: string, resultJson: string): Promise<boolean> {
     if (this.failResultAcks) return Promise.resolve(false)
-    if (!this.pending.has(ackId)) return Promise.resolve(false)
+    if (!this.pending.has(ackId)) return Promise.resolve(true) // unknown or settled
     this.pending.delete(ackId)
     this.results.set(ackId, resultJson)
     return Promise.resolve(true)
@@ -300,9 +301,9 @@ export class SharedStore extends MockPersistentQueue implements IDistributedQueu
     return Promise.resolve({ payload: item.payload, ackId })
   }
 
-  /** Settles a pending item with an outcome record and fires the id's watches. */
+  /** Settles a pending item with an outcome record and fires the id's watches. Unknown or settled ack id: true, no effect. */
   protected finish(ackId: string, state: OutcomeState, reason: string, result?: string): boolean {
-    if (!this.pending.delete(ackId)) return false
+    if (!this.pending.delete(ackId)) return true
     const id = this.#jobIds.get(ackId) ?? ""
     this.#jobIds.delete(ackId)
     if (state === "failed") this.rejected.set(ackId, reason)

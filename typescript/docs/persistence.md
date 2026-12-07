@@ -54,7 +54,7 @@ In-memory storages (`IQueue`, `IPriorityQueue`) must provide `enqueueOnce`; v1.1
 - Payloads are the JSON strings the worker writes (an envelope with `id`, `status`, `data`, `enqueued_at`, and `wf`/`task`/`undo` for workflow tasks).
 - `enqueue(payload, id)`: `id` is the dedup check id. It is empty unless the caller gave the job an id; a generated id is never offered for dedup. Resolve `false` when closed, full, or the id is already held.
 - `dequeue()`: move one item to pending, return it with an ack id, or `null` when empty.
-- `acknowledge(ackId)` settles as completed; `reject(ackId, reason)` settles as failed for good and never requeues. Both return `false` when the storage could not record it. A job whose ack or reject returns `false` stays open and its slot is released; the item stays pending in the adapter.
+- `acknowledge(ackId)` settles as completed; `reject(ackId, reason)` settles as failed for good and never requeues. Both (and `acknowledgeResult`, `acknowledgeCancelled`) resolve `true` for an unknown or already-settled ack id, with no effect: a late ack after a requeue is normal (spec 6.3 step 1). They resolve `false` only when the storage refused or could not record it. A job whose ack or reject returns `false` stays open and its slot is released; the item stays pending in the adapter.
 - Redelivery is the adapter's job: requeue a pending item whose consumer died or whose visibility timeout lapsed, and announce it (see distributed below). Make handlers idempotent.
 - A stored payload that does not parse is reported as a worker error (`JobParseError`).
 

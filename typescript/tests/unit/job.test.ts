@@ -83,7 +83,7 @@ describe("JobCell state machine", () => {
     failing.failAcks = false
     assert.strictEqual(await cell.closeInternal(), true)
     assert.strictEqual(cell.isClosed, true)
-    assert.strictEqual(await failing.acknowledge("ack-1"), false)
+    assert.strictEqual(failing.pending.has("ack-1"), false)
   })
 })
 

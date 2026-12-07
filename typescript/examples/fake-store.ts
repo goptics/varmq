@@ -182,8 +182,9 @@ export class FakeStore
     if (!paused) for (const listener of this.#listeners) listener("enqueued")
   }
 
+  // An unknown or already-settled ack id is success with no effect (late ack after a requeue).
   #finish(ackId: string, state: OutcomeState, reason: string, result?: string): boolean {
-    if (!this.pending.delete(ackId)) return false
+    if (!this.pending.delete(ackId)) return true
     const id = this.#jobIds.get(ackId) ?? ""
     this.#jobIds.delete(ackId)
     const outcome: JobOutcome = { id, state, ...(reason ? { error: reason } : {}), ...(result !== undefined ? { result } : {}) }

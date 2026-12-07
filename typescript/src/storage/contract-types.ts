@@ -22,6 +22,7 @@ export interface StoredJobEnvelope {
  * Optional capability of acknowledgeable storage: settle a pending item as
  * completed and keep the worker's result JSON. Storage without it settles
  * with plain acknowledge, and a refused result falls back to acknowledge.
+ * An unknown or settled ack id resolves true, as acknowledge.
  */
 export interface ResultAcknowledgeable {
   acknowledgeResult(ackId: string, resultJson: string): Promise<boolean>
@@ -98,7 +99,8 @@ export interface CancelNotifier {
 /**
  * Optional for acknowledgeable storage: finish a job that stopped because
  * it was cancelled. Outcome cancelled, never retried. Storage without it
- * settles such a job with reject.
+ * settles such a job with reject. An unknown or settled ack id resolves true,
+ * false only for a refusal.
  */
 export interface CancelAcknowledgeable {
   acknowledgeCancelled(ackId: string, reason: string): Promise<boolean>

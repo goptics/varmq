@@ -35,7 +35,9 @@ function persistentContract(name: string, make: () => ContractHarness): void {
       assert.equal(parseStoredJob(item.payload).data, 1)
       assert.equal(await queue.acknowledge(item.ackId), true)
       assert.equal(await queue.len(), 0)
-      assert.equal(await queue.acknowledge(item.ackId), false)
+      assert.equal(await queue.acknowledge(item.ackId), true, "already settled: success, no effect")
+      assert.equal(await queue.acknowledge("never-issued"), true, "unknown: success, no effect")
+      assert.equal(await queue.len(), 0)
     })
 
     test("reject settles the item with its reason and never requeues it", async () => {
@@ -47,7 +49,8 @@ function persistentContract(name: string, make: () => ContractHarness): void {
       assert.equal(await queue.reject(item.ackId, "bad data"), true)
       assert.equal(await queue.len(), 0)
       assert.equal(await queue.dequeue(), null)
-      assert.equal(await queue.reject(item.ackId, "again"), false)
+      assert.equal(await queue.reject(item.ackId, "again"), true, "already settled: success, no effect")
+      assert.equal(await queue.reject("never-issued", "x"), true, "unknown: success, no effect")
     })
 
     test("a refused ack leaves the item pending, and a retry settles it", async () => {
@@ -94,6 +97,8 @@ function persistentContract(name: string, make: () => ContractHarness): void {
       const second = await queue.dequeue()
       assert.ok(second)
       assert.equal(second.payload, first.payload)
+      assert.equal(await queue.acknowledge(first.ackId), true, "a late ack of the old attempt: success, no effect")
+      assert.equal(await queue.len(), 1)
       assert.equal(await queue.acknowledge(second.ackId), true)
       assert.equal(await queue.len(), 0)
     })
