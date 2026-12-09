@@ -1,0 +1,62 @@
+{
+  "name": "@goptics/varmq",
+  "version": "0.1.0",
+  "description": "A typed worker pool and message queue for TypeScript. In-memory, priority, persistent and distributed queues, topic fan-out, and full lifecycle control \u2014 the TypeScript port of Go's varmq.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goptics/varmq.git",
+    "directory": "typescript"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs/*.md",
+    "examples",
+    "spec"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test:node": "npm run build && tsc -p tsconfig.test.json && node --test \".test-build/tests/**/*.test.js\"",
+    "test:bun": "npm run build && tsc -p tsconfig.test.json && bun test --timeout 120000 --cwd .test-build",
+    "test": "npm run test:node && npm run test:bun",
+    "bench": "node --experimental-transform-types --no-warnings bench/dispatch.bench.ts",
+    "bench:bun": "bun bench/dispatch.bench.ts",
+    "example": "node --experimental-strip-types --no-warnings",
+    "example:basic": "npm run example -- examples/basic.ts",
+    "example:priority": "npm run example -- examples/priority.ts",
+    "example:topic": "npm run example -- examples/topic.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "bun": ">=1.1.0"
+  },
+  "keywords": [
+    "queue",
+    "worker",
+    "worker-pool",
+    "message-queue",
+    "job-queue",
+    "priority-queue",
+    "workflow",
+    "typescript",
+    "bun",
+    "nodejs"
+  ],
+  "author": "Fahim Faisaal"
+}

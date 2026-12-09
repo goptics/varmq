@@ -1,0 +1,6 @@
+{
+  "source": "github.com/goptics/varmq",
+  "version": "v1.11.0",
+  "commit": "70c7520d7fed4343ec37c7c86f1029a4e2984329",
+  "files": ["hub.md", "openapi.yaml", "redis-storage.md"]
+}
