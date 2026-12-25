@@ -1,0 +1,18 @@
+{
+  "name": "varmq-bench-compare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node --expose-gc run.mjs",
+    "bench:bun": "bun run.mjs"
+  },
+  "dependencies": {
+    "@goptics/varmq": "file:../..",
+    "async": "^3.2.6",
+    "bottleneck": "^2.19.5",
+    "fastq": "^1.20.3",
+    "p-limit": "^7.3.3",
+    "p-queue": "^10.0.0",
+    "tinybench": "6.2.4"
+  }
+}
