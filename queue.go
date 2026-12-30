@@ -313,7 +313,7 @@ func (eq *externalBaseQueue) Resume() error  { return resumeQueue(eq.q) }
 func (eq *externalBaseQueue) IsPaused() bool { return isQueuePaused(eq.q) }
 
 func newExternalQueue(q IBaseQueue, worker Worker, config queueConfig, purge *purgeState) *externalBaseQueue {
-	if cap, ok := q.(CapacitySetter); ok {
+	if cap, ok := q.(CapacitySetter); ok && config.capacitySet {
 		cap.SetCapacity(config.capacity)
 	}
 

@@ -450,9 +450,10 @@ func WithJobId(id string) JobConfigFunc {
 type QueueConfigFunc func(*queueConfig)
 
 type queueConfig struct {
-	priority  int
-	capacity  int
-	endedJobs int
+	priority    int
+	capacity    int
+	capacitySet bool // WithQueueCapacity was passed
+	endedJobs   int
 }
 
 func loadQueueConfigs(configs ...QueueConfigFunc) queueConfig {
@@ -566,6 +567,7 @@ func WithTopicCapacity(capacity int) TopicConfigFunc {
 func WithQueueCapacity(capacity int) QueueConfigFunc {
 	return func(c *queueConfig) {
 		c.capacity = max(0, capacity)
+		c.capacitySet = true
 	}
 }
 

@@ -122,7 +122,7 @@ Binding one wraps it so that `Add` writes JSON and the worker reads with `Dequeu
 
 ### `CapacitySetter`
 
-[`CapacitySetter`](https://pkg.go.dev/github.com/goptics/varmq#CapacitySetter) is optional and has one method, [`SetCapacity(cap int)`](https://pkg.go.dev/github.com/goptics/varmq#CapacitySetter.SetCapacity). VarMQ calls it when it creates a queue handle, with the number from [`WithQueueCapacity`](https://pkg.go.dev/github.com/goptics/varmq#WithQueueCapacity). It calls it even when you passed no capacity, with 0, so an implementation has to read a number below 1 as no limit. After that, it is the storage's job to refuse `Enqueue` when it is full.
+[`CapacitySetter`](https://pkg.go.dev/github.com/goptics/varmq#CapacitySetter) is optional and has one method, [`SetCapacity(cap int)`](https://pkg.go.dev/github.com/goptics/varmq#CapacitySetter.SetCapacity). VarMQ calls it when it creates a queue handle, with the number from [`WithQueueCapacity`](https://pkg.go.dev/github.com/goptics/varmq#WithQueueCapacity). Without the option it does not call it, so a second handle on the same storage keeps the limit the first one set. An implementation has to read a number below 1 as no limit. After that, it is the storage's job to refuse `Enqueue` when it is full.
 
 Without it, [`IsFull`](https://pkg.go.dev/github.com/goptics/varmq#IExternalBaseQueue.IsFull) on the handle compares `Len` with the number, and `Add` is not refused. [Queues](/guides/queues/#capacity) covers capacity.
 
