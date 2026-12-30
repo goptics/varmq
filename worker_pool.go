@@ -34,7 +34,7 @@ func (w *worker[T, JobType]) TunePool(concurrency int) error {
 
 	shrinkPoolSize, minIdleWorkers := oldConcurrency-safeConcurrency, w.numMinIdleWorkers()
 
-	for shrinkPoolSize > 0 && w.pool.Len() != minIdleWorkers {
+	for shrinkPoolSize > 0 && w.pool.Len() > minIdleWorkers {
 		if node := w.pool.PopBack(); node != nil {
 			node.Value.Stop()
 			w.pool.Cache.Put(node)
