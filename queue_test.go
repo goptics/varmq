@@ -2384,3 +2384,25 @@ func TestGivenIDOutcomeBeforePushReturns(t *testing.T) {
 	}
 	assert.NoError(t, j.Err())
 }
+
+type limitStorage struct {
+	IQueue
+	limits []int
+}
+
+func (s *limitStorage) SetCapacity(n int) { s.limits = append(s.limits, n) }
+
+// A handle bound without WithQueueCapacity must leave another handle's limit.
+func TestBindWithoutCapacityKeepsLimit(t *testing.T) {
+	s := &limitStorage{IQueue: queues.NewQueue[iJob[int]]()}
+	bind := func(configs ...QueueConfigFunc) {
+		NewWorker(func(Job[int]) {}, WithAutoRun(false)).WithQueue(s, configs...)
+	}
+
+	bind(WithQueueCapacity(2))
+	bind()
+	assert.Equal(t, []int{2}, s.limits)
+
+	bind(WithQueueCapacity(0)) // an explicit 0 still lifts the limit
+	assert.Equal(t, []int{2, 0}, s.limits)
+}

@@ -116,7 +116,8 @@ type IDistributedPriorityQueue interface {
 }
 
 // CapacitySetter is optional: it receives the WithQueueCapacity limit, 0 for
-// none.
+// none. A handle bound without the option does not call it, so it keeps the
+// limit another handle set on the same storage.
 type CapacitySetter interface {
 	// SetCapacity sets the most items the storage accepts.
 	SetCapacity(cap int)
