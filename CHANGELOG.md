@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### 🐛 Fixes
+
+- **`Purge` during dispatch no longer reports a false `ErrFailedToDequeue`.** The dispatcher asks the source once more first. A priority queue purged in a tight loop can still report one, rarely.
+
 ## [v1.11.0] (2026-12-02)
 
 Needs Go 1.27. Shared storage features (Reject, outcome, cancel, pause, workflows) need redisq v1.6.0+ or sqliteq v0.4.0+. Storage contract: module `github.com/goptics/varmq/contract` v0.10.0. Specs: `spec/redis-storage.md` 1.10.0, `spec/openapi.yaml` 1.6.0, `spec/hub.md` 1.0.0.

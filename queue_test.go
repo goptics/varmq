@@ -2384,3 +2384,68 @@ func TestGivenIDOutcomeBeforePushReturns(t *testing.T) {
 	}
 	assert.NoError(t, j.Err())
 }
+
+// drainedStorage loses its items between Len and Dequeue, as a Purge does.
+type drainedStorage struct {
+	IQueue
+	refill bool // an Add lands right after the Purge
+	calls  atomic.Int32
+}
+
+func (s *drainedStorage) Dequeue() (any, bool) {
+	if s.calls.Add(1) > 1 {
+		return s.IQueue.Dequeue()
+	}
+	s.IQueue.Purge()
+	if s.refill {
+		s.IQueue.Enqueue(newJob(2, jobConfigs{}))
+	}
+	return nil, false
+}
+
+// drainedAckStorage is drainedStorage for acknowledging storage.
+type drainedAckStorage struct{ drainedStorage }
+
+func (s *drainedAckStorage) DequeueWithAckId() (any, bool, string) {
+	v, ok := s.Dequeue()
+	return v, ok, "ack"
+}
+
+func (s *drainedAckStorage) Acknowledge(string) bool    { return true }
+func (s *drainedAckStorage) Reject(string, string) bool { return true }
+
+func TestAckDequeueAfterPurgeIsNotAnError(t *testing.T) {
+	var errs atomic.Int32
+	s := &drainedAckStorage{drainedStorage{IQueue: queues.NewQueue[any]()}}
+	w := NewWorker(func(Job[int]) {}, WithAutoRun(false),
+		WithErrHandler(func(Worker, error) { errs.Add(1) }))
+	w.WithQueue(s).Add(1)
+
+	assert.NoError(t, w.Start())
+	assert.Eventually(t, func() bool { return s.calls.Load() > 0 }, time.Second, time.Millisecond)
+	w.Wait()
+	assert.NoError(t, w.StopAndWait())
+	assert.Zero(t, errs.Load())
+}
+
+func TestDequeueAfterPurgeIsNotAnError(t *testing.T) {
+	for name, refill := range map[string]bool{"left empty": false, "refilled": true} {
+		t.Run(name, func(t *testing.T) {
+			var errs, ran atomic.Int32
+			s := &drainedStorage{IQueue: queues.NewQueue[iJob[int]](), refill: refill}
+			w := NewWorker(func(Job[int]) { ran.Add(1) }, WithAutoRun(false),
+				WithErrHandler(func(Worker, error) { errs.Add(1) }))
+			w.WithQueue(s).Add(1)
+
+			assert.NoError(t, w.Start())
+			assert.Eventually(t, func() bool { return s.calls.Load() > 0 }, time.Second, time.Millisecond)
+			w.Wait()
+			assert.NoError(t, w.StopAndWait())
+
+			assert.Zero(t, errs.Load())
+			if refill {
+				assert.EqualValues(t, 1, ran.Load())
+			}
+		})
+	}
+}

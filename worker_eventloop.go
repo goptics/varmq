@@ -208,6 +208,15 @@ func (w *worker[T, JobType]) fillBatch(m sourceManager[JobType], buf []JobType) 
 	defer run.flush()
 	for n < len(buf) {
 		j, nextErr := m.Next()
+		// A Purge between Len and the dequeue looks like a failure. Ask once
+		// more: an emptied source now has nothing ready, and one an Add
+		// refilled hands out the job. A real failure fails again.
+		if errors.Is(nextErr, ErrFailedToDequeue) {
+			j, nextErr = m.Next()
+			if errors.Is(nextErr, ErrFailedToDequeue) && m.Len() == 0 {
+				nextErr = errNoReadySource // purged again
+			}
+		}
 		if nextErr != nil {
 			if errors.Is(nextErr, errNoReadySource) {
 				cont = false
