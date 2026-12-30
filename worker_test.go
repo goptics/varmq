@@ -1975,3 +1975,14 @@ func TestWorkerStartWithCancelledParent(t *testing.T) {
 		q.Purge()
 	}
 }
+
+// Shrinking must not stop idle workers when there are fewer than the minimum.
+func TestTunePoolKeepsIdleWorkersBelowMinimum(t *testing.T) {
+	w := NewWorker(func(Job[int]) {}, 100, WithMinIdleWorkerRatio(100))
+	w.BindQueue()
+	defer w.Stop()
+	require.Equal(t, 1, w.NumIdleWorkers())
+
+	require.NoError(t, w.TunePool(10))
+	assert.Equal(t, 1, w.NumIdleWorkers())
+}
